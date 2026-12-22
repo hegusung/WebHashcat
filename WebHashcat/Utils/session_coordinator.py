@@ -277,12 +277,14 @@ def _adopt_existing_session(session, response):
     session.availability_failures = 0
     session.last_error = ""
     session.retry_allowed = False
+    session.uploaded_once = True
     session.save(
         update_fields=[
             "status",
             "availability_failures",
             "last_error",
             "retry_allowed",
+            "uploaded_once",
         ]
     )
     if session.start_requested and session.status in {
@@ -344,6 +346,18 @@ def _dispatch_session(session):
     if _adopt_existing_session(session, existing):
         return session
 
+    if (
+        session.uploaded_once
+        and isinstance(existing, dict)
+        and _is_missing_session(existing)
+    ):
+        _save_permanent_failure(
+            session,
+            "Node session missing",
+            retry_allowed=False,
+        )
+        return session
+
     try:
         response = _create_on_node(session)
     except (requests.exceptions.RequestException, OSError, ValueError, LookupError) as exc:
@@ -366,12 +380,14 @@ def _dispatch_session(session):
     session.availability_failures = 0
     session.last_error = ""
     session.retry_allowed = False
+    session.uploaded_once = True
     session.save(
         update_fields=[
             "status",
             "availability_failures",
             "last_error",
             "retry_allowed",
+            "uploaded_once",
         ]
     )
 
@@ -568,6 +584,7 @@ def _reconcile_session_locked(session):
 
     session.availability_failures = 0
     session.last_error = ""
+    session.retry_allowed = False
     remote_status = response.get("status")
 
     if remote_status == "Not started":
@@ -593,6 +610,7 @@ def _reconcile_session_locked(session):
     elif remote_status == "Error":
         session.status = Session.STATUS_FAILED
         session.last_error = response.get("reason", "Node reported an error")
+        session.retry_allowed = True
     elif remote_status == "Aborted":
         if session.status == Session.STATUS_PAUSED:
             session.status = Session.STATUS_PAUSED
@@ -615,6 +633,7 @@ def _reconcile_session_locked(session):
             "status",
             "availability_failures",
             "last_error",
+            "retry_allowed",
         ]
     )
     return session
@@ -731,9 +750,37 @@ def reconcile_cancelled_session(session):
 
 
 def retry_session(session):
+    with transaction.atomic():
+        session = Session.objects.select_for_update().get(pk=session.pk)
+        return _retry_session_locked(session)
+
+
+def _retry_session_locked(session):
     if session.status == Session.STATUS_FAILED:
         if session.last_error == "Node session missing" or not session.retry_allowed:
             return session
+
+        if session.uploaded_once:
+            try:
+                current = _node_api(session).get_session_info(session.name)
+            except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
+                return session
+
+            if current is None:
+                return session
+
+            if _is_missing_session(current):
+                _save_permanent_failure(
+                    session,
+                    "Node session missing",
+                    retry_allowed=False,
+                )
+                return session
+
+            if not _remove_remote_session(session):
+                return session
+
+            session.uploaded_once = False
 
         session.status = Session.STATUS_QUEUED
         session.last_error = ""
@@ -745,6 +792,7 @@ def retry_session(session):
                 "last_error",
                 "availability_failures",
                 "retry_allowed",
+                "uploaded_once",
             ]
         )
 
@@ -752,7 +800,7 @@ def retry_session(session):
         return _start_uploaded_session(session)
 
     if session.status == Session.STATUS_QUEUED:
-        return dispatch_session(session)
+        return _dispatch_session(session)
 
     return session
 

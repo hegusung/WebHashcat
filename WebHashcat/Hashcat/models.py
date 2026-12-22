@@ -57,6 +57,7 @@ class Session(models.Model):
     cleanup_username = models.CharField(max_length=30, default="")
     cleanup_password = models.CharField(max_length=255, default="")
     configuration_hash = models.CharField(max_length=64, default="")
+    uploaded_once = models.BooleanField(default=False)
     node = models.ForeignKey(Node, null=True, on_delete=models.SET_NULL)
     potfile_line_retrieved = models.IntegerField(default=0)
     crack_type = models.CharField(max_length=20, null=True, blank=True)
