@@ -211,6 +211,14 @@ def api_running_sessions(request):
         session_list = Session.objects.filter(owner=request.user)
 
     for session in session_list:
+        if session.status in {
+            Session.STATUS_FAILED,
+            Session.STATUS_CANCELLED,
+            Session.STATUS_EXPIRED,
+            Session.STATUS_DONE,
+        }:
+            continue
+
         node = session.node
         if node is None:
             continue
@@ -274,6 +282,23 @@ def api_error_sessions(request):
         session_list = Session.objects.filter(owner=request.user)
 
     for session in session_list:
+        if session.status in {
+            Session.STATUS_FAILED,
+            Session.STATUS_CANCELLED,
+            Session.STATUS_EXPIRED,
+        }:
+            data.append({
+                "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
+                "node": escape(session.node.name) if session.node else "Deleted node",
+                "type": escape(session.crack_type or ""),
+                "rule_mask": escape(session.rule or session.mask or ""),
+                "wordlist": escape(session.wordlist or ""),
+                "remaining": escape(session.status),
+                "progress": "",
+                "speed": escape(session.last_error or ""),
+            })
+            continue
+
         node = session.node
         if node is None:
             continue

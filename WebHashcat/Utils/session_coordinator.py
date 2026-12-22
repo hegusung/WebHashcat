@@ -35,6 +35,8 @@ def _configuration_hash(
     hashcat_debug_file,
 ):
     configuration = {
+        "hashfile_id": hashfile.id,
+        "hashfile_name": hashfile.hashfile,
         "hash_type": hashfile.hash_type,
         "crack_type": crack_type,
         "rule": rule,
@@ -374,7 +376,11 @@ def _is_missing_session(response):
 
 
 def _expire_session(session):
-    if session.status not in {Session.STATUS_RUNNING, Session.STATUS_PAUSED}:
+    if session.status not in {
+        Session.STATUS_RUNNING,
+        Session.STATUS_PAUSED,
+        Session.STATUS_INTERRUPTED,
+    }:
         session.status = Session.STATUS_EXPIRED
         session.expiry_pending = False
         session.last_error = "Job deadline passed"
@@ -540,7 +546,7 @@ def _node_api(session):
 
 def _remove_remote_session(session):
     if session.node is None:
-        return True
+        return False
 
     try:
         response = _node_api(session).remove(session.name)
@@ -557,22 +563,20 @@ def _remove_remote_session(session):
 
 
 def cancel_session(session, reason="Cancelled by user"):
-    if session.status == Session.STATUS_DONE:
-        return session
+    with transaction.atomic():
+        session = Session.objects.select_for_update().get(pk=session.pk)
+        if session.status == Session.STATUS_DONE:
+            return session
 
-    removed = _remove_remote_session(session)
-    session.status = Session.STATUS_CANCELLED
-    session.start_requested = False
-    session.cancel_pending = not removed
-    session.last_error = reason if removed else "%s; cancellation pending" % reason
-    session.save(
-        update_fields=[
-            "status",
-            "start_requested",
-            "cancel_pending",
-            "last_error",
-        ]
-    )
+        session.status = Session.STATUS_CANCELLED
+        session.start_requested = False
+        session.save(update_fields=["status", "start_requested"])
+
+        removed = _remove_remote_session(session)
+        session.cancel_pending = not removed
+        session.last_error = reason if removed else "%s; cancellation pending" % reason
+        session.save(update_fields=["cancel_pending", "last_error"])
+
     return session
 
 
