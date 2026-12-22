@@ -5,7 +5,7 @@ Status: ready-for-agent
 
 ## Problem Statement
 
-A WebHashcat user cannot submit a **Cracking job** when its assigned **Node** is unavailable. The current synchronous submission path deletes the WebHashcat session when node creation fails, so the user's attack configuration and intent are lost.
+A WebHashcat user cannot submit a **Cracking job** when its assigned **Node** is unavailable. The current synchronous submission path deletes the persisted **Cracking job** when node creation fails, so the user's attack configuration and intent are lost.
 
 A running job also does not recover reliably after a node or WebHashcat restart. HashcatNode persists sessions, but interrupted sessions are not automatically reconciled or resumed, and the current restore path does not execute the original attack with Hashcat's restore position.
 
