@@ -296,6 +296,8 @@ def api_error_sessions(request):
                 "remaining": escape(session.status),
                 "progress": "",
                 "speed": escape(session.last_error or ""),
+                "status": escape(session.status),
+                "reason": escape(session.last_error or ""),
             })
             continue
 

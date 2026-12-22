@@ -415,18 +415,19 @@ def _expire_session(session):
 
 
 def reconcile_session(session):
+    with transaction.atomic():
+        session = Session.objects.select_for_update().get(pk=session.pk)
+        return _reconcile_session_locked(session)
+
+
+def _reconcile_session_locked(session):
     if session.status in TERMINAL_STATUSES:
         return session
 
     if _is_expired(session) or session.expiry_pending:
         return _expire_session(session)
 
-    api = HashcatAPI(
-        session.node.hostname,
-        session.node.port,
-        session.node.username,
-        session.node.password,
-    )
+    api = _node_api(session)
 
     try:
         response = api.get_session_info(session.name)
@@ -446,7 +447,7 @@ def reconcile_session(session):
 
     if response.get("response") == "error":
         if session.status == Session.STATUS_QUEUED and _is_missing_session(response):
-            return dispatch_session(session)
+            return _dispatch_session(session)
 
         if _is_missing_session(response):
             _save_permanent_failure(
