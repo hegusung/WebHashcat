@@ -208,7 +208,7 @@ def api_running_sessions(request):
     if request.user.is_staff:
         session_list = Session.objects.all()
     else:
-        session_list = Session.objects.filter(hashfile__owner=request.user)
+        session_list = Session.objects.filter(owner=request.user)
 
     for session in session_list:
         node = session.node
@@ -221,7 +221,7 @@ def api_running_sessions(request):
 
             if session_info == None:
                 data.append({
-                    "hashfile": escape(session.hashfile.name),
+                    "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
                     "node": escape(node.name),
                     "type": "",
                     "rule_mask": "",
@@ -240,7 +240,7 @@ def api_running_sessions(request):
                     wordlist = ""
 
                 data.append({
-                    "hashfile": escape(session.hashfile.name),
+                    "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
                     "node": escape(node.name),
                     "type": escape(session_info["crack_type"]),
                     "rule_mask": escape(rule_mask),
@@ -271,7 +271,7 @@ def api_error_sessions(request):
     if request.user.is_staff:
         session_list = Session.objects.all()
     else:
-        session_list = Session.objects.filter(hashfile__owner=request.user)
+        session_list = Session.objects.filter(owner=request.user)
 
     for session in session_list:
         node = session.node
@@ -284,7 +284,7 @@ def api_error_sessions(request):
 
             if session_info == None:
                 data.append({
-                    "hashfile": escape(session.hashfile.name),
+                    "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
                     "node": escape(node.name),
                     "type": "",
                     "rule_mask": "",
@@ -301,7 +301,7 @@ def api_error_sessions(request):
                     wordlist = ""
 
                 data.append({
-                    "hashfile": escape(session.hashfile.name),
+                    "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
                     "node": escape(node.name),
                     "type": escape(session_info["crack_type"]),
                     "rule_mask": escape(rule_mask),
@@ -311,7 +311,7 @@ def api_error_sessions(request):
                 })
             elif session_info['response'] == 'error':
                 data.append({
-                    "hashfile": escape(session.hashfile.name),
+                    "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
                     "node": escape(node.name),
                     "type": "",
                     "rule_mask": "",
@@ -460,6 +460,8 @@ def api_hashfile_sessions(request):
             buttons = ""
             if session.status in {Session.STATUS_QUEUED, Session.STATUS_INTERRUPTED}:
                 buttons += "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>" % escape(session.name)
+                if session.status == Session.STATUS_QUEUED and session.availability_failures:
+                    buttons += "<button title='Retry now' style='margin-left: 5px' type='button' class='btn btn-warning btn-xs' onClick='session_action(\"%s\", \"retry\")'><span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
                 buttons += "<button title='Cancel session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"cancel\")'><span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
             elif session.status == Session.STATUS_FAILED and session.retry_allowed:
                 buttons = "<button title='Retry session' type='button' class='btn btn-warning btn-xs' onClick='session_action(\"%s\", \"retry\")'><span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)

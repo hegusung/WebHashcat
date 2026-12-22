@@ -6,6 +6,7 @@ import random
 import string
 
 import requests
+from django.db import transaction
 
 from Hashcat.models import Session
 from Utils.hashcatAPI import HashcatAPI
@@ -233,6 +234,12 @@ def _adopt_existing_session(session, response):
 
 
 def dispatch_session(session):
+    with transaction.atomic():
+        session = Session.objects.select_for_update().get(pk=session.pk)
+        return _dispatch_session(session)
+
+
+def _dispatch_session(session):
     if session.status in TERMINAL_STATUSES:
         return session
 
@@ -687,6 +694,7 @@ def create_session_job(
         name=_session_name(),
         hashfile=hashfile,
         hashfile_name=hashfile.name,
+        owner=hashfile.owner,
         configuration_hash=configuration_hash,
         node=node,
         crack_type=crack_type,

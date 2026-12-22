@@ -175,11 +175,12 @@ class HashcatAPI(object):
             #conn.close()
             if res.status_code in [200, 201]:
                 return json.loads(data)
-            else:
-                return {
-                    "response": "error",
-                    "message": "Node returned HTTP %d" % res.status_code,
-                }
+            if res.status_code in [502, 503, 504]:
+                return None
+            return {
+                "response": "error",
+                "message": "Node returned HTTP %d" % res.status_code,
+            }
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             return None
 
@@ -210,6 +211,8 @@ class HashcatAPI(object):
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             return None
 
+        if res.status_code in [502, 503, 504]:
+            return None
         if res.status_code not in [200, 201]:
             return {
                 "response": "error",

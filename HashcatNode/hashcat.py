@@ -862,6 +862,9 @@ class Session(Model):
         if not self.session_status in ["Paused", "Running"]:
             return
 
+        if not hasattr(self, "session_process") or not hasattr(self, "thread"):
+            return
+
         if os.name == 'nt':
             evt = win32console.PyINPUT_RECORDType(win32console.KEY_EVENT)
             evt.Char = 'q'

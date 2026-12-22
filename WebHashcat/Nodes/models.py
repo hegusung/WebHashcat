@@ -15,10 +15,11 @@ class Node(models.Model):
 @receiver(pre_delete, sender=Node)
 def cancel_node_sessions(sender, instance, **kwargs):
     from Hashcat.models import Session
+    from Utils.session_coordinator import cancel_session
 
-    Session.objects.filter(node=instance).update(
-        node=None,
-        status=Session.STATUS_CANCELLED,
-        start_requested=False,
-        last_error="Assigned node deleted",
-    )
+    for session in Session.objects.filter(node=instance):
+        cancel_session(session, "Assigned node deleted")
+        session.node = None
+        session.cancel_pending = False
+        session.last_error = "Assigned node deleted"
+        session.save(update_fields=["node", "cancel_pending", "last_error"])

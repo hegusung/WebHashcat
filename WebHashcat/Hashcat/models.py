@@ -41,6 +41,7 @@ class Session(models.Model):
     name = models.CharField(max_length=100)
     hashfile = models.ForeignKey(Hashfile, null=True, on_delete=models.SET_NULL)
     hashfile_name = models.CharField(max_length=30, default="")
+    owner = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
     configuration_hash = models.CharField(max_length=64, default="")
     node = models.ForeignKey(Node, null=True, on_delete=models.SET_NULL)
     potfile_line_retrieved = models.IntegerField(default=0)
