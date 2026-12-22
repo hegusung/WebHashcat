@@ -470,6 +470,21 @@ def _expire_session(session):
         session.save(update_fields=["status", "expiry_pending", "last_error"])
         return session
 
+    if _remote_identity_matches(session) is False:
+        session.status = Session.STATUS_FAILED
+        session.expiry_pending = False
+        session.retry_allowed = False
+        session.last_error = "Session configuration conflict"
+        session.save(
+            update_fields=[
+                "status",
+                "expiry_pending",
+                "retry_allowed",
+                "last_error",
+            ]
+        )
+        return session
+
     try:
         response = _node_api(session).action(session.name, "quit")
     except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
@@ -650,7 +665,33 @@ def _node_api(session):
     return None
 
 
+def _remote_identity_matches(session):
+    api = _node_api(session)
+    if api is None:
+        return None
+
+    try:
+        response = api.get_session_info(session.name)
+    except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
+        return None
+
+    if response is None or _is_missing_session(response):
+        return True
+
+    if not isinstance(response, dict):
+        return None
+
+    if response.get("response") == "error":
+        return None
+
+    return not _configuration_conflict(session, response)
+
+
 def _remove_remote_session(session):
+    identity_matches = _remote_identity_matches(session)
+    if identity_matches is False:
+        return False
+
     api = _node_api(session)
     if api is None:
         return False
@@ -673,6 +714,23 @@ def cancel_session(session, reason="Cancelled by user"):
     with transaction.atomic():
         session = Session.objects.select_for_update().get(pk=session.pk)
         if session.status == Session.STATUS_DONE:
+            return session
+
+        if _remote_identity_matches(session) is False:
+            session.status = Session.STATUS_FAILED
+            session.start_requested = False
+            session.cancel_pending = False
+            session.retry_allowed = False
+            session.last_error = "Session configuration conflict"
+            session.save(
+                update_fields=[
+                    "status",
+                    "start_requested",
+                    "cancel_pending",
+                    "retry_allowed",
+                    "last_error",
+                ]
+            )
             return session
 
         session.status = Session.STATUS_CANCELLED
@@ -754,6 +812,11 @@ def retry_session(session):
 
 
 def _retry_session_locked(session):
+    if session.status == Session.STATUS_INTERRUPTED and (
+        session.expiry_pending or _is_expired(session)
+    ):
+        return _expire_session(session)
+
     if session.status == Session.STATUS_FAILED:
         if session.last_error == "Node session missing" or not session.retry_allowed:
             return session
