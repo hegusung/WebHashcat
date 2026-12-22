@@ -51,7 +51,7 @@ class HashcatRestoreTests(TestCase):
         self.assertIn("/wordlists/words.wordlist", command)
         self.assertIn("-r", command)
         self.assertIn("/rules/best.rule", command)
-    def test_reload_sessions_preserves_intentional_pause(self):
+    def test_reload_preserves_intentional_paused_node_session(self):
         running = Mock(name="running")
         running.name = "RUNNING"
         running.session_status = "Running"

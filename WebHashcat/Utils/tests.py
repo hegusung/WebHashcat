@@ -223,7 +223,7 @@ class CrackingJobCoordinatorTests(TestCase):
         self.assertEqual(session.status, Session.STATUS_FAILED)
         hashcat_api.return_value.create_dictionary_session.assert_not_called()
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_session_configuration_conflict_is_terminal(self, hashcat_api):
+    def test_node_session_configuration_conflict_is_terminal(self, hashcat_api):
         session = Session.objects.create(
             name="CONFLICTJOB",
             hashfile=self.hashfile,

@@ -420,7 +420,8 @@ def _is_missing_session(response):
 
     message = str(response.get("message", "")).lower()
     return (
-        "doesn't exist" in message
+        response.get("code") == "session_not_found"
+        or "doesn't exist" in message
         or "doesnt exist" in message
         or "not found" in message
         or "inexistant" in message
