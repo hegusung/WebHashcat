@@ -132,6 +132,7 @@ class CrackingJobCoordinatorTests(TestCase):
             "response": "ok",
             "status": "Not started",
             "crack_type": "dictionary",
+            "configuration_hash": session.configuration_hash,
             "progress": 0,
         }
 

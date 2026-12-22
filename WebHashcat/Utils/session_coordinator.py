@@ -563,18 +563,7 @@ def _reconcile_session_locked(session):
             )
         return session
 
-    if (
-        (
-            session.configuration_hash
-            and response.get("configuration_hash")
-            and response["configuration_hash"] != session.configuration_hash
-        )
-        or (
-            session.crack_type
-            and response.get("crack_type")
-            and response["crack_type"] != session.crack_type
-        )
-    ):
+    if _configuration_conflict(session, response):
         _save_permanent_failure(
             session,
             "Session configuration conflict",
