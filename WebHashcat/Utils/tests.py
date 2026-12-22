@@ -198,6 +198,10 @@ class CrackingJobCoordinatorTests(TestCase):
             status=Session.STATUS_UPLOADED,
         )
         hashcat_api.return_value.remove.return_value = {"response": "ok"}
+        hashcat_api.return_value.get_session_info.return_value = {
+            "response": "error",
+            "code": "session_not_found",
+        }
 
         cancel_session(session)
         session.refresh_from_db()
@@ -300,6 +304,11 @@ class CrackingJobCoordinatorTests(TestCase):
             end_timestamp=1,
         )
         hashcat_api.return_value.action.return_value = {"response": "ok"}
+        hashcat_api.return_value.get_session_info.return_value = {
+            "response": "ok",
+            "status": "Running",
+            "crack_type": "dictionary",
+        }
 
         reconcile_session(session)
         session.refresh_from_db()

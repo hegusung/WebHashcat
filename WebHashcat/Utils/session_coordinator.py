@@ -305,21 +305,31 @@ def _dispatch_session(session):
     if session.status in TERMINAL_STATUSES:
         return session
 
-    source_path = os.path.join(
-        os.path.dirname(__file__),
-        "..",
-        "Files",
-        "Hashfiles",
-        session.hashfile.hashfile,
-    )
-    if session.status == Session.STATUS_QUEUED and not os.path.exists(source_path):
-        session.status = Session.STATUS_CANCELLED
-        session.start_requested = False
-        session.last_error = "Source hashfile deleted"
-        session.save(
-            update_fields=["status", "start_requested", "last_error"]
+    if session.status == Session.STATUS_QUEUED:
+        if session.hashfile is None:
+            session.status = Session.STATUS_CANCELLED
+            session.start_requested = False
+            session.last_error = "Source hashfile deleted"
+            session.save(
+                update_fields=["status", "start_requested", "last_error"]
+            )
+            return session
+
+        source_path = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "Files",
+            "Hashfiles",
+            session.hashfile.hashfile,
         )
-        return session
+        if not os.path.exists(source_path):
+            session.status = Session.STATUS_CANCELLED
+            session.start_requested = False
+            session.last_error = "Source hashfile deleted"
+            session.save(
+                update_fields=["status", "start_requested", "last_error"]
+            )
+            return session
 
     if _is_expired(session):
         return _expire_session(session)
@@ -470,7 +480,8 @@ def _expire_session(session):
         session.save(update_fields=["status", "expiry_pending", "last_error"])
         return session
 
-    if _remote_identity_matches(session) is False:
+    identity_matches = _remote_identity_matches(session)
+    if identity_matches is False:
         session.status = Session.STATUS_FAILED
         session.expiry_pending = False
         session.retry_allowed = False
@@ -483,6 +494,12 @@ def _expire_session(session):
                 "last_error",
             ]
         )
+        return session
+
+    if identity_matches is None:
+        session.expiry_pending = True
+        session.last_error = "Job deadline passed; stop pending"
+        session.save(update_fields=["expiry_pending", "last_error"])
         return session
 
     try:
@@ -675,7 +692,10 @@ def _remote_identity_matches(session):
     except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
         return None
 
-    if response is None or _is_missing_session(response):
+    if response is None:
+        return None
+
+    if _is_missing_session(response):
         return True
 
     if not isinstance(response, dict):
@@ -689,7 +709,7 @@ def _remote_identity_matches(session):
 
 def _remove_remote_session(session):
     identity_matches = _remote_identity_matches(session)
-    if identity_matches is False:
+    if identity_matches is not True:
         return False
 
     api = _node_api(session)
@@ -874,7 +894,9 @@ def _retry_session_locked(session):
                             "retry_allowed",
                         ]
                     )
-                    return _start_uploaded_session(session)
+                    if session.start_requested:
+                        return _start_uploaded_session(session)
+                    return session
 
             if not _remove_remote_session(session):
                 return session
@@ -926,6 +948,22 @@ def _user_session_action_unlocked(session, action):
     if action not in {"pause", "resume"}:
         return session
     if session.status in TERMINAL_STATUSES:
+        return session
+
+    identity_matches = _remote_identity_matches(session)
+    if identity_matches is False:
+        _save_permanent_failure(
+            session,
+            "Session configuration conflict",
+            retry_allowed=False,
+        )
+        return session
+    if identity_matches is None:
+        _record_reconciliation_failure(
+            session,
+            "Node unavailable",
+            count_for_interruption=False,
+        )
         return session
 
     try:
