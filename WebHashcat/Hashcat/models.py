@@ -21,7 +21,10 @@ class Hashfile(models.Model):
 def cancel_hashfile_sessions(sender, instance, **kwargs):
     from Utils.session_coordinator import cancel_session
 
-    for session in Session.objects.filter(hashfile=instance):
+    for session in Session.objects.filter(
+        hashfile=instance,
+        status=Session.STATUS_QUEUED,
+    ):
         cancel_session(session, "Source hashfile deleted")
 
 

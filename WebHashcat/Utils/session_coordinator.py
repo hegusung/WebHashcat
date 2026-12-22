@@ -777,6 +777,42 @@ def _retry_session_locked(session):
                 )
                 return session
 
+            if isinstance(current, dict) and current.get("response") != "error":
+                remote_status = current.get("status")
+                if remote_status in {"Running", "Paused", "Done"}:
+                    session.status = {
+                        "Running": Session.STATUS_RUNNING,
+                        "Paused": Session.STATUS_PAUSED,
+                        "Done": Session.STATUS_DONE,
+                    }[remote_status]
+                    session.last_error = ""
+                    session.availability_failures = 0
+                    session.retry_allowed = False
+                    session.save(
+                        update_fields=[
+                            "status",
+                            "last_error",
+                            "availability_failures",
+                            "retry_allowed",
+                        ]
+                    )
+                    return session
+
+                if remote_status in {"Not started", "Aborted"}:
+                    session.status = Session.STATUS_UPLOADED
+                    session.last_error = ""
+                    session.availability_failures = 0
+                    session.retry_allowed = False
+                    session.save(
+                        update_fields=[
+                            "status",
+                            "last_error",
+                            "availability_failures",
+                            "retry_allowed",
+                        ]
+                    )
+                    return _start_uploaded_session(session)
+
             if not _remove_remote_session(session):
                 return session
 

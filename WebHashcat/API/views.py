@@ -562,7 +562,9 @@ def api_hashfile_sessions(request):
                     wordlist = ""
 
                 status = "Uploaded" if session_info["status"] == "Not started" else session_info["status"]
-                if status == "Error":
+                if session.checkpoint_warning:
+                    status += " <a href='#' data-toggle='tooltip' data-placement='right' title='Recovery resumes from the last checkpoint; work since that checkpoint may repeat'><span class='glyphicon glyphicon-info-sign' aria-hidden='true'></span></a>"
+                elif status == "Error":
                     status += ' <a href="#" data-toggle="tooltip" data-placement="right" title="%s"><span class="glyphicon glyphicon-info-sign" aria-hidden="true"></span></a>' % escape(session_info["reason"])
 
                 crack_type = escape(session_info["crack_type"])
