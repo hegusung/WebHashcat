@@ -54,13 +54,7 @@ def _configuration_hash(
 
 
 def _is_unavailable_error(exc):
-    return isinstance(
-        exc,
-        (
-            requests.exceptions.ConnectionError,
-            requests.exceptions.Timeout,
-        ),
-    )
+    return isinstance(exc, requests.exceptions.RequestException)
 
 
 def _save_availability_failure(session, message):
@@ -191,8 +185,11 @@ def _adopt_existing_session(session, response):
 
     if (
         session.configuration_hash
-        and response.get("configuration_hash")
-        and response["configuration_hash"] != session.configuration_hash
+        and response.get("configuration_hash") != session.configuration_hash
+    ) or (
+        session.crack_type
+        and response.get("crack_type")
+        and response["crack_type"] != session.crack_type
     ):
         _save_permanent_failure(
             session,

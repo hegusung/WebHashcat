@@ -47,7 +47,7 @@ class CrackingJobCoordinatorTests(TestCase):
         self.addCleanup(lambda: os.path.exists(self.hashfile_path) and os.remove(self.hashfile_path))
 
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_submit_keeps_job_queued_when_node_is_unavailable(self, hashcat_api):
+    def test_submit_keeps_cracking_job_queued_when_node_is_unavailable(self, hashcat_api):
         hashcat_api.return_value.create_dictionary_session.side_effect = (
             requests.exceptions.ConnectionError()
         )
@@ -142,7 +142,7 @@ class CrackingJobCoordinatorTests(TestCase):
         hashcat_api.return_value.create_dictionary_session.assert_called_once()
         hashcat_api.return_value.get_session_info.assert_any_call(session.name)
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_running_job_needs_two_failures_before_interruption(self, hashcat_api):
+    def test_running_cracking_job_needs_two_failures_before_interruption(self, hashcat_api):
         session = Session.objects.create(
             name="RUNNINGJOB",
             hashfile=self.hashfile,
@@ -187,7 +187,7 @@ class CrackingJobCoordinatorTests(TestCase):
         self.assertEqual(session.last_error, "Node session missing")
         hashcat_api.return_value.action.assert_not_called()
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_cancelled_uploaded_job_removes_remote_session(self, hashcat_api):
+    def test_cancelled_uploaded_cracking_job_removes_remote_session(self, hashcat_api):
         session = Session.objects.create(
             name="CANCELJOB",
             hashfile=self.hashfile,
@@ -245,7 +245,7 @@ class CrackingJobCoordinatorTests(TestCase):
         self.assertEqual(session.last_error, "Session configuration conflict")
         self.assertFalse(session.retry_allowed)
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_paused_job_stays_paused_after_node_restart(self, hashcat_api):
+    def test_paused_cracking_job_stays_paused_after_node_restart(self, hashcat_api):
         session = Session.objects.create(
             name="PAUSEDJOB",
             hashfile=self.hashfile,
@@ -266,7 +266,7 @@ class CrackingJobCoordinatorTests(TestCase):
         hashcat_api.return_value.action.assert_not_called()
 
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_interrupted_job_resumes_when_node_returns(self, hashcat_api):
+    def test_interrupted_cracking_job_resumes_when_node_returns(self, hashcat_api):
         session = Session.objects.create(
             name="INTERRUPTEDJOB",
             hashfile=self.hashfile,
@@ -288,7 +288,7 @@ class CrackingJobCoordinatorTests(TestCase):
         hashcat_api.return_value.action.assert_called_once_with(session.name, "start")
 
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_running_job_expires_and_is_stopped(self, hashcat_api):
+    def test_running_cracking_job_expires_and_is_stopped(self, hashcat_api):
         session = Session.objects.create(
             name="EXPIREDJOB",
             hashfile=self.hashfile,
@@ -306,7 +306,7 @@ class CrackingJobCoordinatorTests(TestCase):
         self.assertEqual(session.status, Session.STATUS_EXPIRED)
         hashcat_api.return_value.action.assert_called_once_with(session.name, "quit")
 
-    def test_deleting_node_cancels_assigned_jobs(self):
+    def test_deleting_node_cancels_assigned_cracking_jobs(self):
         session = Session.objects.create(
             name="NODEDELETEJOB",
             hashfile=self.hashfile,
@@ -323,7 +323,7 @@ class CrackingJobCoordinatorTests(TestCase):
         self.assertIsNone(session.node)
         self.assertEqual(session.last_error, "Assigned node deleted")
     @patch("Utils.tasks.reconcile_session")
-    def test_scheduler_reconciles_non_terminal_jobs(self, reconcile):
+    def test_scheduler_reconciles_non_terminal_cracking_jobs(self, reconcile):
         queued = Session.objects.create(
             name="SCHEDULEDQUEUED",
             hashfile=self.hashfile,
@@ -378,7 +378,7 @@ class CrackingJobCoordinatorTests(TestCase):
         self.assertEqual(session.status, Session.STATUS_UPLOADED)
         self.assertEqual(hashcat_api.return_value.create_dictionary_session.call_count, 2)
     @patch("Utils.session_coordinator.HashcatAPI")
-    def test_missing_source_hashfile_cancels_job_without_upload(self, hashcat_api):
+    def test_missing_source_hashfile_cancels_cracking_job_without_upload(self, hashcat_api):
         os.remove(self.hashfile_path)
 
         session = create_session_job(

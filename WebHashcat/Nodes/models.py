@@ -1,7 +1,6 @@
 from django.db import models
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
-from django.core.exceptions import ValidationError
 
 # Create your models here.
 
@@ -20,10 +19,7 @@ def cancel_node_sessions(sender, instance, **kwargs):
 
     for session in Session.objects.filter(node=instance):
         cancel_session(session, "Assigned node deleted")
-        if session.cancel_pending:
-            raise ValidationError(
-                "Node cannot be deleted while an assigned session is unavailable"
-            )
         session.node = None
+        session.cancel_pending = False
         session.last_error = "Assigned node deleted"
-        session.save(update_fields=["node", "last_error"])
+        session.save(update_fields=["node", "cancel_pending", "last_error"])

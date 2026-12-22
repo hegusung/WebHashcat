@@ -740,11 +740,6 @@ class Hashcat(object):
 
     @classmethod
     def remove_hashfile(self, hashfile):
-        from Utils.session_coordinator import cancel_session
-
-        for session in Session.objects.filter(hashfile_id=hashfile.id):
-            cancel_session(session, "Source hashfile deleted")
-
         hashfile_path = os.path.join(os.path.dirname(__file__), "..", "Files", "Hashfiles", hashfile.hashfile)
 
         # remove from disk

@@ -1,5 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 
 from Nodes.models import Node
 
@@ -14,6 +16,14 @@ class Hashfile(models.Model):
     line_count = models.IntegerField()
     cracked_count = models.IntegerField(default=0)
     username_included = models.BooleanField()
+
+@receiver(pre_delete, sender=Hashfile)
+def cancel_hashfile_sessions(sender, instance, **kwargs):
+    from Utils.session_coordinator import cancel_session
+
+    for session in Session.objects.filter(hashfile=instance):
+        cancel_session(session, "Source hashfile deleted")
+
 
 class Session(models.Model):
     STATUS_QUEUED = "Queued"
