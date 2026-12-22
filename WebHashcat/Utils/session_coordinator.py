@@ -482,9 +482,33 @@ def _reconcile_session_locked(session):
         return session
 
     if _is_expired(session) or session.expiry_pending:
+        if session.node is not None:
+            try:
+                current = _node_api(session).get_session_info(session.name)
+            except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
+                current = None
+            if (
+                isinstance(current, dict)
+                and current.get("response") != "error"
+                and current.get("status") == "Done"
+            ):
+                session.status = Session.STATUS_DONE
+                session.expiry_pending = False
+                session.last_error = ""
+                session.save(
+                    update_fields=["status", "expiry_pending", "last_error"]
+                )
+                return session
         return _expire_session(session)
 
     api = _node_api(session)
+    if api is None:
+        _save_permanent_failure(
+            session,
+            "Assigned node missing",
+            retry_allowed=False,
+        )
+        return session
 
     try:
         response = api.get_session_info(session.name)
@@ -721,6 +745,9 @@ def retry_session(session):
             ]
         )
 
+    if session.status == Session.STATUS_INTERRUPTED:
+        return _start_uploaded_session(session)
+
     if session.status == Session.STATUS_QUEUED:
         return dispatch_session(session)
 
@@ -761,7 +788,14 @@ def user_session_action(session, action):
         return session
 
     if response.get("response") == "error":
-        _save_permanent_failure(session, response.get("message", "Node rejected action"))
+        missing = _is_missing_session(response)
+        _save_permanent_failure(
+            session,
+            "Node session missing"
+            if missing
+            else response.get("message", "Node rejected action"),
+            retry_allowed=not missing,
+        )
         return session
 
     session.status = (

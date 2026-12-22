@@ -80,9 +80,11 @@ def api_node_status(request):
                         session = Session.objects.filter(name=session["name"]).first()
 
                         if session != None:
-                            if not session.hashfile.owner.username in running:
-                                running[session.hashfile.owner.username] = 0
-                            running[session.hashfile.owner.username] += 1
+                            owner = session.owner
+                            username = owner.username if owner is not None else "unknown"
+                            if username not in running:
+                                running[username] = 0
+                            running[username] += 1
                         else:
                             if not "unknown" in running:
                                 running["unknown"] = 0
@@ -487,7 +489,9 @@ def api_hashfile_sessions(request):
             buttons = ""
             if session.status in {Session.STATUS_QUEUED, Session.STATUS_INTERRUPTED}:
                 buttons += "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>" % escape(session.name)
-                if session.status == Session.STATUS_QUEUED and session.availability_failures:
+                if session.status == Session.STATUS_INTERRUPTED or (
+                    session.status == Session.STATUS_QUEUED and session.availability_failures
+                ):
                     buttons += "<button title='Retry now' style='margin-left: 5px' type='button' class='btn btn-warning btn-xs' onClick='session_action(\"%s\", \"retry\")'><span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
                 buttons += "<button title='Cancel session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"cancel\")'><span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
             elif session.status == Session.STATUS_FAILED and session.retry_allowed:
@@ -537,6 +541,8 @@ def api_hashfile_sessions(request):
                 elif session_info["status"] == "Paused":
                     buttons =  "<button title='Resume session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-play'></span></button>" % (escape(session.name), "resume")
                     buttons +=  "<button title='Stop session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-stop'></span></button>" % (escape(session.name), "quit")
+                elif session_info["status"] == "Done":
+                    buttons = ""
                 else:
                     buttons =  "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-play'></span></button>" % (escape(session.name), "start")
                     buttons +=  "<button title='Remove session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-remove'></span></button>" % (escape(session.name), "remove")
@@ -779,9 +785,9 @@ def api_session_action(request):
         params = request.GET
 
     session = get_object_or_404(Session, name=params["session_name"])
-    hashfile = session.hashfile
+    owner = session.owner or (session.hashfile.owner if session.hashfile else None)
 
-    if hashfile.owner != request.user and not request.user.is_staff:
+    if owner != request.user and not request.user.is_staff:
         raise Http404("You do not have permission to view this object.")
 
     session = user_session_action(session, params["action"])
