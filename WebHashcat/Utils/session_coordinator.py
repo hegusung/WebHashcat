@@ -616,11 +616,13 @@ def _reconcile_session_locked(session):
             session.status = Session.STATUS_PAUSED
         else:
             session.status = Session.STATUS_INTERRUPTED
+            session.checkpoint_warning = True
             session.save(
                 update_fields=[
                     "status",
                     "availability_failures",
                     "last_error",
+                    "checkpoint_warning",
                 ]
             )
             return _start_uploaded_session(session)

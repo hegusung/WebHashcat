@@ -675,7 +675,7 @@ class Hashcat(object):
                                 f.close()
 
                                 session.potfile_line_retrieved += potfile_data["line_count"]
-                                session.save()
+                                session.save(update_fields=["potfile_line_retrieved"])
 
                                 remaining = potfile_data["remaining_data"]
 
