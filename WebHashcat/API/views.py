@@ -214,6 +214,8 @@ def api_running_sessions(request):
 
     for session in session_list:
         if session.status in {
+            Session.STATUS_QUEUED,
+            Session.STATUS_INTERRUPTED,
             Session.STATUS_FAILED,
             Session.STATUS_CANCELLED,
             Session.STATUS_EXPIRED,
@@ -284,6 +286,9 @@ def api_error_sessions(request):
         session_list = Session.objects.filter(owner=request.user)
 
     for session in session_list:
+        if session.status == Session.STATUS_QUEUED:
+            continue
+
         if session.status in {
             Session.STATUS_FAILED,
             Session.STATUS_CANCELLED,

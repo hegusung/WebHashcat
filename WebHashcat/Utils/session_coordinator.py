@@ -693,27 +693,12 @@ def cancel_session(session, reason="Cancelled by user"):
             session.cleanup_port = session.node.port
             session.cleanup_username = session.node.username
             session.cleanup_password = session.node.password
+        session.cancel_pending = True
+        session.last_error = "%s; cancellation pending" % reason
         session.save(
             update_fields=[
                 "status",
                 "start_requested",
-                "cleanup_hostname",
-                "cleanup_port",
-                "cleanup_username",
-                "cleanup_password",
-            ]
-        )
-
-        removed = _remove_remote_session(session)
-        session.cancel_pending = not removed
-        session.last_error = reason if removed else "%s; cancellation pending" % reason
-        if removed:
-            session.cleanup_hostname = ""
-            session.cleanup_port = None
-            session.cleanup_username = ""
-            session.cleanup_password = ""
-        session.save(
-            update_fields=[
                 "cancel_pending",
                 "last_error",
                 "cleanup_hostname",
@@ -723,7 +708,29 @@ def cancel_session(session, reason="Cancelled by user"):
             ]
         )
 
-    return session
+    removed = _remove_remote_session(session)
+    if removed:
+        with transaction.atomic():
+            session = Session.objects.select_for_update().get(pk=session.pk)
+            if session.status == Session.STATUS_CANCELLED:
+                session.cancel_pending = False
+                session.last_error = reason
+                session.cleanup_hostname = ""
+                session.cleanup_port = None
+                session.cleanup_username = ""
+                session.cleanup_password = ""
+                session.save(
+                    update_fields=[
+                        "cancel_pending",
+                        "last_error",
+                        "cleanup_hostname",
+                        "cleanup_port",
+                        "cleanup_username",
+                        "cleanup_password",
+                    ]
+                )
+
+    return Session.objects.get(pk=session.pk)
 
 
 def reconcile_cancelled_session(session):
@@ -764,6 +771,8 @@ def _retry_session_locked(session):
 
         if session.uploaded_once:
             try:
+                from Utils.hashcat import Hashcat
+                Hashcat.update_potfile()
                 current = _node_api(session).get_session_info(session.name)
             except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
                 return session
@@ -783,6 +792,7 @@ def _retry_session_locked(session):
                 return session
 
             session.uploaded_once = False
+            session.potfile_line_retrieved = 0
 
         session.status = Session.STATUS_QUEUED
         session.last_error = ""
@@ -795,6 +805,7 @@ def _retry_session_locked(session):
                 "availability_failures",
                 "retry_allowed",
                 "uploaded_once",
+                "potfile_line_retrieved",
             ]
         )
 
@@ -808,6 +819,15 @@ def _retry_session_locked(session):
 
 
 def user_session_action(session, action):
+    if action not in {"pause", "resume"}:
+        return _user_session_action_unlocked(session, action)
+
+    with transaction.atomic():
+        session = Session.objects.select_for_update().get(pk=session.pk)
+        return _user_session_action_unlocked(session, action)
+
+
+def _user_session_action_unlocked(session, action):
     if action == "start":
         return request_start(session)
     if action in {"remove", "cancel", "quit"}:
