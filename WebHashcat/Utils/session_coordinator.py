@@ -144,7 +144,25 @@ def _start_uploaded_session(session):
         _save_permanent_failure(session, str(exc))
         return session
 
-    if isinstance(current, dict) and current.get("response") != "error":
+    if isinstance(current, dict):
+        if current.get("response") == "error":
+            _save_permanent_failure(
+                session,
+                "Node session missing"
+                if _is_missing_session(current)
+                else current.get("message", "Node rejected status"),
+                retry_allowed=not _is_missing_session(current),
+            )
+            return session
+
+        if _configuration_conflict(session, current):
+            _save_permanent_failure(
+                session,
+                "Session configuration conflict",
+                retry_allowed=False,
+            )
+            return session
+
         remote_status = current.get("status")
         if remote_status == "Running":
             session.status = Session.STATUS_RUNNING
@@ -204,6 +222,17 @@ def _start_uploaded_session(session):
     return session
 
 
+def _configuration_conflict(session, response):
+    return (
+        session.configuration_hash
+        and response.get("configuration_hash") != session.configuration_hash
+    ) or (
+        session.crack_type
+        and response.get("crack_type")
+        and response["crack_type"] != session.crack_type
+    )
+
+
 def _adopt_existing_session(session, response):
     if not isinstance(response, dict):
         return False
@@ -219,14 +248,7 @@ def _adopt_existing_session(session, response):
         )
         return True
 
-    if (
-        session.configuration_hash
-        and response.get("configuration_hash") != session.configuration_hash
-    ) or (
-        session.crack_type
-        and response.get("crack_type")
-        and response["crack_type"] != session.crack_type
-    ):
+    if _configuration_conflict(session, response):
         _save_permanent_failure(
             session,
             "Session configuration conflict",
