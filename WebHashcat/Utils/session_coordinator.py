@@ -606,6 +606,7 @@ def _reconcile_session_locked(session):
     session.availability_failures = 0
     session.last_error = ""
     session.retry_allowed = False
+    session.uploaded_once = True
     remote_status = response.get("status")
 
     if remote_status == "Not started":
@@ -615,6 +616,7 @@ def _reconcile_session_locked(session):
                 "status",
                 "availability_failures",
                 "last_error",
+                "uploaded_once",
             ]
         )
 
@@ -644,6 +646,7 @@ def _reconcile_session_locked(session):
                     "availability_failures",
                     "last_error",
                     "checkpoint_warning",
+                    "uploaded_once",
                 ]
             )
             return _start_uploaded_session(session)
@@ -657,6 +660,7 @@ def _reconcile_session_locked(session):
             "availability_failures",
             "last_error",
             "retry_allowed",
+            "uploaded_once",
         ]
     )
     return session

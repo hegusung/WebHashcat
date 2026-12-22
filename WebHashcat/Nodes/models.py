@@ -18,7 +18,8 @@ def cancel_node_sessions(sender, instance, **kwargs):
     from Utils.session_coordinator import cancel_session
 
     for session in Session.objects.filter(node=instance):
-        cancel_session(session, "Assigned node deleted")
+        session = cancel_session(session, "Assigned node deleted")
         session.node = None
-        session.last_error = "Assigned node deleted"
+        if session.last_error != "Session configuration conflict":
+            session.last_error = "Assigned node deleted"
         session.save(update_fields=["node", "last_error"])
