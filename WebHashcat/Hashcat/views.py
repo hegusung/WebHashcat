@@ -6,7 +6,6 @@ import os.path
 import tempfile
 import humanize
 import time
-import requests
 from datetime import datetime
 from collections import OrderedDict
 
@@ -35,11 +34,11 @@ from operator import itemgetter
 from Nodes.models import Node
 from .models import Hashfile, Session, Hash, Search
 
-from Utils.hashcatAPI import HashcatAPI
 from Utils.hashcat import Hashcat
 from Utils.utils import init_hashfile_locks
 from Utils.utils import Echo
 from Utils.tasks import import_hashfile_task, run_search_task
+from Utils.session_coordinator import create_session_job
 # Create your views here.
 
 @login_required
@@ -235,40 +234,31 @@ def new_session(request):
         else:
             end_timestamp = None
 
-        session_name = ''.join(random.choice(string.ascii_uppercase + string.digits) for _ in range(20))
-
         if "debug" in request.POST:
             hashcat_debug_file = True
         else:
             hashcat_debug_file = False
 
-        session = Session(
-                name=session_name,
-                hashfile=hashfile,
-                node = node,
-                potfile_line_retrieved=0,
+        session = create_session_job(
+            hashfile=hashfile,
+            node=node,
+            crack_type=crack_type,
+            rule=rule if crack_type == "dictionary" else None,
+            wordlist=wordlist if crack_type == "dictionary" else None,
+            mask=mask if crack_type == "mask" else None,
+            custom_words=custom_words,
+            device_type=device_type,
+            brain_mode=brain_mode,
+            end_timestamp=end_timestamp,
+            hashcat_debug_file=hashcat_debug_file,
         )
-        session.save()
 
-        try:
-            hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
-            if crack_type == "dictionary":
-                res = hashcat_api.create_dictionary_session(session.name, hashfile, rule, wordlist, custom_words, device_type, brain_mode, end_timestamp, hashcat_debug_file)
-            elif crack_type == "mask":
-                res = hashcat_api.create_mask_session(session.name, hashfile, mask, custom_words, device_type, brain_mode, end_timestamp, hashcat_debug_file)
-        except requests.exceptions.ConnectionError: 
-            session.delete()
-
-            messages.error(request, "Node %s not accessible" % node_name)
-            return redirect('Hashcat:hashfiles')
-
-        if res["response"] == "error":
-            session.delete()
-
-            messages.error(request, res["message"])
-            return redirect('Hashcat:hashfiles')
-
-        messages.success(request, "Session successfully created")
+        if session.status == Session.STATUS_FAILED:
+            messages.error(request, session.last_error)
+        elif session.status == Session.STATUS_QUEUED:
+            messages.success(request, "Session queued for node %s" % node_name)
+        else:
+            messages.success(request, "Session successfully created")
 
 
     return redirect('Hashcat:hashfiles')

@@ -44,6 +44,7 @@ from Utils.utils import del_hashfile_locks, Echo
 from Utils.tasks import remove_hashfile_task
 from Utils.utils import init_hashfile_locks
 from Utils.tasks import import_hashfile_task, run_search_task
+from Utils.session_coordinator import user_session_action
 # Create your views here.
 
 @login_required
@@ -211,6 +212,8 @@ def api_running_sessions(request):
 
     for session in session_list:
         node = session.node
+        if node is None:
+            continue
 
         try:
             hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
@@ -272,6 +275,8 @@ def api_error_sessions(request):
 
     for session in session_list:
         node = session.node
+        if node is None:
+            continue
 
         try:
             hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
@@ -374,11 +379,8 @@ def api_hashfiles(request):
             running_session_count = 0
             total_session_count =  Session.objects.filter(hashfile_id=hashfile.id).count()
             for session in Session.objects.filter(hashfile_id=hashfile.id):
-                try:
-                    if session_status[session.name] == "Running":
-                        running_session_count += 1
-                except KeyError:
-                    pass
+                if session_status.get(session.name, session.status) == Session.STATUS_RUNNING:
+                    running_session_count += 1
 
             item = {
                 "DT_RowId": "row_%d" % hashfile.id,
@@ -433,19 +435,66 @@ def api_hashfile_sessions(request):
         if hashfile.owner != request.user and not request.user.is_staff:
             continue
 
+        if node is None:
+            data.append({
+                "node": "Deleted node",
+                "type": escape(session.crack_type or ""),
+                "rule_mask": escape(session.rule or session.mask or ""),
+                "wordlist": escape(session.wordlist or ""),
+                "status": escape(session.status),
+                "remaining": "",
+                "progress": "",
+                "speed": "",
+                "buttons": "",
+            })
+            continue
+
+        if session.status in {
+            Session.STATUS_QUEUED,
+            Session.STATUS_INTERRUPTED,
+            Session.STATUS_FAILED,
+            Session.STATUS_CANCELLED,
+            Session.STATUS_EXPIRED,
+        }:
+            buttons = ""
+            if session.status in {Session.STATUS_QUEUED, Session.STATUS_INTERRUPTED}:
+                buttons += "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>" % escape(session.name)
+                buttons += "<button title='Cancel session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"cancel\")'><span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
+            elif session.status == Session.STATUS_FAILED and session.retry_allowed:
+                buttons = "<button title='Retry session' type='button' class='btn btn-warning btn-xs' onClick='session_action(\"%s\", \"retry\")'><span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
+
+            status = escape(session.status)
+            if session.last_error:
+                status += " <a href='#' data-toggle='tooltip' data-placement='right' title='%s'><span class='glyphicon glyphicon-info-sign' aria-hidden='true'></span></a>" % escape(session.last_error)
+
+            data.append({
+                "node": escape(node.name),
+                "type": escape(session.crack_type or ""),
+                "rule_mask": escape(session.rule or session.mask or ""),
+                "wordlist": escape(session.wordlist or ""),
+                "status": status,
+                "remaining": "",
+                "progress": "",
+                "speed": "",
+                "buttons": "<div style='float: right'>%s</div>" % buttons,
+            })
+            continue
+
         try:
             hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
             session_info = hashcat_api.get_session_info(session.name)
             
             if session_info == None:
-                status = "Disconnected"
-                crack_type = ""
-                rule_mask = ""
-                wordlist = ""
+                status = session.status
+                crack_type = escape(session.crack_type or "")
+                rule_mask = escape(session.rule or session.mask or "")
+                wordlist = escape(session.wordlist or "")
                 remaining = ""
                 progress = ""
                 speed = ""
-                buttons =  "<button title='Remove session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-remove'></span></button>" % (escape(session.name), "remove")
+                buttons =  "<button title='Cancel session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"cancel\")'><span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
+                if session.status in {Session.STATUS_UPLOADED, Session.STATUS_INTERRUPTED}:
+                    buttons = "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>%s" % (escape(session.name), buttons)
             elif session_info["response"] != "error":
                 if session_info["status"] == "Not started":
                     buttons =  "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-play'></span></button>" % (escape(session.name), "start")
@@ -469,7 +518,7 @@ def api_hashfile_sessions(request):
                     rule_mask = session_info["mask"]
                     wordlist = ""
 
-                status = session_info["status"]
+                status = "Uploaded" if session_info["status"] == "Not started" else session_info["status"]
                 if status == "Error":
                     status += ' <a href="#" data-toggle="tooltip" data-placement="right" title="%s"><span class="glyphicon glyphicon-info-sign" aria-hidden="true"></span></a>' % escape(session_info["reason"])
 
@@ -498,29 +547,21 @@ def api_hashfile_sessions(request):
                 "speed": speed,
                 "buttons": buttons,
             })
-        except requests.exceptions.ConnectionError:
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, ConnectionRefusedError):
+            buttons = "<button title='Cancel session' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"cancel\")'><span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
+            if session.status in {Session.STATUS_QUEUED, Session.STATUS_UPLOADED, Session.STATUS_INTERRUPTED}:
+                buttons = "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>%s" % (escape(session.name), buttons)
+
             data.append({
                 "node": escape(node.name),
                 "type": "",
                 "rule_mask": "",
                 "wordlist": "",
-                "status": "Node not accessible",
+                "status": escape(session.status),
                 "remaining": "",
                 "progress": "",
                 "speed": "",
-                "buttons": "",
-            })
-        except ConnectionRefusedError:
-            data.append({
-                "node": escape(node.name),
-                "type": "",
-                "rule_mask": "",
-                "wordlist": "",
-                "status": "Node not accessible",
-                "remaining": "",
-                "progress": "",
-                "speed": "",
-                "buttons": "",
+                "buttons": "<div style='float: right'>%s</div>" % buttons,
             })
 
     result["data"] = data
@@ -711,15 +752,17 @@ def api_session_action(request):
     if hashfile.owner != request.user and not request.user.is_staff:
         raise Http404("You do not have permission to view this object.")
 
-    node = session.node
-
-    hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
-    res = hashcat_api.action(session.name, params["action"])
-
-    if params["action"] == "remove":
-        session.delete()
-
-    return HttpResponse(json.dumps(res), content_type="application/json")
+    session = user_session_action(session, params["action"])
+    return HttpResponse(
+        json.dumps(
+            {
+                "response": "ok",
+                "status": session.status,
+                "message": session.last_error,
+            }
+        ),
+        content_type="application/json",
+    )
 
 @login_required
 def api_hashfile_action(request):

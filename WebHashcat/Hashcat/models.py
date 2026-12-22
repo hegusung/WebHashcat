@@ -16,10 +16,46 @@ class Hashfile(models.Model):
     username_included = models.BooleanField()
 
 class Session(models.Model):
+    STATUS_QUEUED = "Queued"
+    STATUS_UPLOADED = "Uploaded"
+    STATUS_RUNNING = "Running"
+    STATUS_PAUSED = "Paused"
+    STATUS_INTERRUPTED = "Interrupted"
+    STATUS_FAILED = "Failed"
+    STATUS_CANCELLED = "Cancelled"
+    STATUS_EXPIRED = "Expired"
+    STATUS_DONE = "Done"
+
+    STATUS_CHOICES = [
+        (STATUS_QUEUED, STATUS_QUEUED),
+        (STATUS_UPLOADED, STATUS_UPLOADED),
+        (STATUS_RUNNING, STATUS_RUNNING),
+        (STATUS_PAUSED, STATUS_PAUSED),
+        (STATUS_INTERRUPTED, STATUS_INTERRUPTED),
+        (STATUS_FAILED, STATUS_FAILED),
+        (STATUS_CANCELLED, STATUS_CANCELLED),
+        (STATUS_EXPIRED, STATUS_EXPIRED),
+        (STATUS_DONE, STATUS_DONE),
+    ]
+
     name = models.CharField(max_length=100)
     hashfile = models.ForeignKey(Hashfile, on_delete=models.CASCADE)
-    node = models.ForeignKey(Node, on_delete=models.CASCADE)
-    potfile_line_retrieved = models.IntegerField()
+    node = models.ForeignKey(Node, null=True, on_delete=models.SET_NULL)
+    potfile_line_retrieved = models.IntegerField(default=0)
+    crack_type = models.CharField(max_length=20, null=True, blank=True)
+    rule = models.CharField(max_length=190, null=True, blank=True)
+    wordlist = models.CharField(max_length=190, null=True, blank=True)
+    mask = models.CharField(max_length=190, null=True, blank=True)
+    custom_words = models.TextField(default="[]", blank=True)
+    device_type = models.IntegerField(default=0)
+    brain_mode = models.IntegerField(default=0)
+    end_timestamp = models.IntegerField(null=True, blank=True)
+    hashcat_debug_file = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_QUEUED)
+    start_requested = models.BooleanField(default=False)
+    last_error = models.TextField(default="", blank=True)
+    retry_allowed = models.BooleanField(default=False)
+    availability_failures = models.IntegerField(default=0)
 
 class Hash(models.Model):
     hashfile = models.ForeignKey(Hashfile, on_delete=models.CASCADE)

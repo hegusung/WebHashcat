@@ -661,6 +661,8 @@ class Hashcat(object):
                 for session in Session.objects.all():
                     try:
                         node = session.node
+                        if node is None:
+                            continue
 
                         hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
 
@@ -738,15 +740,10 @@ class Hashcat(object):
 
     @classmethod
     def remove_hashfile(self, hashfile):
-        # Check if there is a running session
-        for session in Session.objects.filter(hashfile_id=hashfile.id):
-            node = session.node
+        from Utils.session_coordinator import cancel_session
 
-            try:
-                hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
-                hashcat_api.action(session.name, "remove")
-            except Exception as e:
-                traceback.print_exc()
+        for session in Session.objects.filter(hashfile_id=hashfile.id):
+            cancel_session(session, "Source hashfile deleted")
 
         hashfile_path = os.path.join(os.path.dirname(__file__), "..", "Files", "Hashfiles", hashfile.hashfile)
 

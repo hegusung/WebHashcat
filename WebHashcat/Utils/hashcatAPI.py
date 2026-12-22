@@ -175,7 +175,7 @@ class HashcatAPI(object):
                 return json.loads(data)
             else:
                 return None
-        except requests.exceptions.ConnectionError:
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             return None
 
     def post_file(self, url, data, filepath):
@@ -187,16 +187,26 @@ class HashcatAPI(object):
 
         url = "https://%s:%d%s" % (self.ip, self.port, url)
 
-        form = encoder.MultipartEncoder({
-            'json': (None, json.dumps(data), 'application/json'),
-            'file': ("file", open(filepath, 'rb'), 'application/octet-stream')
-        })
+        try:
+            with open(filepath, "rb") as file:
+                form = encoder.MultipartEncoder({
+                    "json": (None, json.dumps(data), "application/json"),
+                    "file": ("file", file, "application/octet-stream"),
+                })
 
-        headers['Content-Type'] = form.content_type
+                headers["Content-Type"] = form.content_type
+                res = requests.post(
+                    url,
+                    data=form,
+                    headers=headers,
+                    verify=False,
+                    timeout=TIMEOUT,
+                )
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+            return None
 
-        res = requests.post(url, data=form, headers=headers, verify=False)
+        if res.status_code not in [200, 201]:
+            return None
 
-        data = res.text
-
-        return json.loads(data)
+        return json.loads(res.text)
 

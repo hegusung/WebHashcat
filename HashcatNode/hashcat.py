@@ -340,7 +340,7 @@ class Hashcat(object):
     def reload_sessions(self):
 
         for session in Session.select():
-            if session.session_status in ["Running", "Paused"]:
+            if session.session_status == "Running":
                 session.session_status = "Aborted"
                 session.reason = ""
                 session.save()
@@ -510,37 +510,39 @@ class Session(Model):
 
         self.time_started = str(datetime.now())
 
-        if not self.session_status in ["Aborted"]:
-            # Command lines used to crack the passwords
-            if self.crack_type == "dictionary":
-                cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '0', '-m', str(self.hash_mode_id), self.hash_file]
-                if self.wordlist_file == 'Custom':
-                    cmd_line += [self.custom_file]
-                else:
-                    cmd_line += [self.wordlist_file]
+        restore = self.session_status == "Aborted"
 
-                if self.rule_file != None:
-                    cmd_line += ['-r', self.rule_file]
+        # Command lines used to crack the passwords. Restore uses the
+        # original attack arguments plus Hashcat's saved checkpoint.
+        if self.crack_type == "dictionary":
+            cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '0', '-m', str(self.hash_mode_id), self.hash_file]
+            if self.wordlist_file == 'Custom':
+                cmd_line += [self.custom_file]
+            else:
+                cmd_line += [self.wordlist_file]
 
-            if self.crack_type == "mask":
-                cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '3', '-m', str(self.hash_mode_id), self.hash_file]
+            if self.rule_file != None:
+                cmd_line += ['-r', self.rule_file]
 
-                if self.mask_file == 'Custom':
-                    cmd_line += [self.custom_file]
-                else:
-                    cmd_line += [self.mask_file]
+        elif self.crack_type == "mask":
+            cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '3', '-m', str(self.hash_mode_id), self.hash_file]
 
-            if self.username_included:
-                cmd_line += ["--username"]
-            if self.device_type:
-                cmd_line += ["-D", str(self.device_type)]
-            # workload profile
-            cmd_line += ["--workload-profile", Hashcat.workload_profile]
-            # set pot file
-            cmd_line += ["--potfile-path", self.pot_file]
+            if self.mask_file == 'Custom':
+                cmd_line += [self.custom_file]
+            else:
+                cmd_line += [self.mask_file]
         else:
-            # resume previous session
-            cmd_line = [Hashcat.binary, '--session', self.name, '--restore']
+            raise Exception("Unsupported cracking type: %s" % self.crack_type)
+
+        if self.username_included:
+            cmd_line += ["--username"]
+        if self.device_type:
+            cmd_line += ["-D", str(self.device_type)]
+        cmd_line += ["--workload-profile", str(Hashcat.workload_profile)]
+        cmd_line += ["--potfile-path", self.pot_file]
+
+        if restore:
+            cmd_line += ["--restore-position"]
 
         if Hashcat.brain['enabled'] == 'true' and self.brain_mode != 0:
             cmd_line += ['-z']
@@ -820,6 +822,11 @@ class Session(Model):
     def resume(self):
         print("resume")
         if not self.session_status in ["Paused", "Running"]:
+            return
+
+        if not hasattr(self, "session_process"):
+            self.session_status = "Aborted"
+            self.start()
             return
 
         if os.name == 'nt':

@@ -22,13 +22,15 @@ from Hashcat.models import Session, Hashfile, Hash, Search
 from Utils.hashcat import Hashcat
 from Utils.models import Task
 from Utils.utils import only_one
+from Utils.session_coordinator import reconcile_session
 
 logger = get_task_logger(__name__)
 
 @app.on_after_finalize.connect
 def setup_periodic_tasks(sender, **kwargs):
     print("setup_periodic_tasks")
-    sender.add_periodic_task(1*60, update_potfile_task.s())  # Every 5 minutes
+    sender.add_periodic_task(1*60, update_potfile_task.s())
+    sender.add_periodic_task(1*60, reconcile_sessions_task.s())
     sender.add_periodic_task(2*60*60, update_cracked_count.s()) # Every 2 Hours
     sender.add_periodic_task(3*60*60, optimize_potfile.s()) # Every 3 Hours
 
@@ -207,6 +209,19 @@ def run_search_task(search_id):
         search.save()
     finally:
         task.delete()
+
+@app.task(name="reconcile_sessions_task")
+def reconcile_sessions_task():
+    for session in Session.objects.exclude(
+        status__in=[
+            Session.STATUS_FAILED,
+            Session.STATUS_CANCELLED,
+            Session.STATUS_EXPIRED,
+            Session.STATUS_DONE,
+        ]
+    ):
+        reconcile_session(session)
+
 
 @app.task(name="update_potfile_task")
 def update_potfile_task():

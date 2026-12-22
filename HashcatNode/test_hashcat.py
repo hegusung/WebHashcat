@@ -1,0 +1,72 @@
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from hashcat import Hashcat, Session
+
+
+class HashcatRestoreTests(TestCase):
+    def test_interrupted_session_reuses_original_attack_with_restore_position(self):
+        session = Session(
+            name="RESTOREJOB",
+            crack_type="dictionary",
+            hash_file="/hashes/input.list",
+            pot_file="/hashes/job.potfile",
+            hash_mode_id=0,
+            wordlist_file="/wordlists/words.wordlist",
+            custom_file=None,
+            rule_file="/rules/best.rule",
+            mask_file=None,
+            username_included=False,
+            device_type=1,
+            brain_mode=0,
+            end_timestamp=None,
+            output_file=None,
+            session_status="Aborted",
+            time_started=None,
+            progress=0,
+            reason="",
+        )
+        session.hashcat_output_file = "/tmp/hashcat-restore-test.output"
+        session.update_session = lambda: None
+        process = Mock()
+        process.stdout = []
+        process.wait.return_value = 0
+        process.stderr.read.return_value = b""
+
+        Hashcat.binary = "/usr/bin/hashcat"
+        Hashcat.workload_profile = "3"
+        Hashcat.brain = {"enabled": "false"}
+
+        with patch.object(Session, "save"), patch(
+            "hashcat.subprocess.Popen", return_value=process
+        ) as popen:
+            session.session_thread()
+
+        command = popen.call_args.args[0]
+        self.assertIn("--restore-position", command)
+        self.assertNotIn("--restore", command)
+        self.assertIn("-m", command)
+        self.assertIn("0", command)
+        self.assertIn("/hashes/input.list", command)
+        self.assertIn("/wordlists/words.wordlist", command)
+        self.assertIn("-r", command)
+        self.assertIn("/rules/best.rule", command)
+    def test_reload_sessions_preserves_intentional_pause(self):
+        running = Mock(name="running")
+        running.name = "RUNNING"
+        running.session_status = "Running"
+        paused = Mock(name="paused")
+        paused.name = "PAUSED"
+        paused.session_status = "Paused"
+
+        with patch.object(Session, "select", return_value=[running, paused]):
+            with patch.object(Session, "setup"):
+                Hashcat.sessions = {}
+                Hashcat.reload_sessions()
+
+        self.assertEqual(running.session_status, "Aborted")
+        self.assertEqual(paused.session_status, "Paused")
+        running.save.assert_called_once()
+        paused.save.assert_not_called()
+        self.assertIn("RUNNING", Hashcat.sessions)
+        self.assertIn("PAUSED", Hashcat.sessions)
