@@ -5,7 +5,7 @@ from hashcat import Hashcat, Session
 
 
 class HashcatRestoreTests(TestCase):
-    def test_interrupted_session_reuses_original_attack_with_restore_position(self):
+    def test_interrupted_cracking_job_uses_restore_position(self):
         session = Session(
             name="RESTOREJOB",
             crack_type="dictionary",

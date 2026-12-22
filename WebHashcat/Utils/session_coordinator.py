@@ -128,12 +128,48 @@ def _create_on_node(session):
 
 
 def _start_uploaded_session(session):
-    api = HashcatAPI(
-        session.node.hostname,
-        session.node.port,
-        session.node.username,
-        session.node.password,
-    )
+    api = _node_api(session)
+
+    try:
+        current = api.get_session_info(session.name)
+    except (requests.exceptions.RequestException, OSError, ValueError, LookupError) as exc:
+        if _is_unavailable_error(exc):
+            _record_reconciliation_failure(
+                session,
+                str(exc) or "Node unavailable",
+                count_for_interruption=False,
+            )
+            return session
+
+        _save_permanent_failure(session, str(exc))
+        return session
+
+    if isinstance(current, dict) and current.get("response") != "error":
+        remote_status = current.get("status")
+        if remote_status == "Running":
+            session.status = Session.STATUS_RUNNING
+        elif remote_status == "Paused":
+            session.status = Session.STATUS_PAUSED
+        elif remote_status == "Done":
+            session.status = Session.STATUS_DONE
+        elif remote_status == "Error":
+            _save_permanent_failure(
+                session,
+                current.get("reason", "Node reported an error"),
+                retry_allowed=True,
+            )
+            return session
+        elif remote_status not in {"Not started", "Aborted"}:
+            _save_permanent_failure(
+                session,
+                "Unknown node session status: %s" % remote_status,
+                retry_allowed=False,
+            )
+            return session
+        if remote_status in {"Running", "Paused", "Done"}:
+            session.last_error = ""
+            session.save(update_fields=["status", "last_error"])
+            return session
 
     try:
         response = api.action(session.name, "start")
@@ -259,10 +295,7 @@ def _dispatch_session(session):
         return session
 
     if _is_expired(session):
-        session.status = Session.STATUS_EXPIRED
-        session.last_error = "Job deadline passed before dispatch"
-        session.save(update_fields=["status", "last_error"])
-        return session
+        return _expire_session(session)
 
     if session.status == Session.STATUS_UPLOADED:
         if session.start_requested:
@@ -377,6 +410,7 @@ def _expire_session(session):
         Session.STATUS_RUNNING,
         Session.STATUS_PAUSED,
         Session.STATUS_INTERRUPTED,
+        Session.STATUS_UPLOADED,
     }:
         session.status = Session.STATUS_EXPIRED
         session.expiry_pending = False
