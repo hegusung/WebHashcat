@@ -372,6 +372,9 @@ def _dispatch_session(session):
         ]
     )
 
+    if _is_expired(session):
+        return _expire_session(session)
+
     if session.start_requested:
         return _start_uploaded_session(session)
 
@@ -591,20 +594,32 @@ def _reconcile_session_locked(session):
 
 
 def _node_api(session):
-    return HashcatAPI(
-        session.node.hostname,
-        session.node.port,
-        session.node.username,
-        session.node.password,
-    )
+    if session.node is not None:
+        return HashcatAPI(
+            session.node.hostname,
+            session.node.port,
+            session.node.username,
+            session.node.password,
+        )
+
+    if session.cleanup_hostname and session.cleanup_port:
+        return HashcatAPI(
+            session.cleanup_hostname,
+            session.cleanup_port,
+            session.cleanup_username,
+            session.cleanup_password,
+        )
+
+    return None
 
 
 def _remove_remote_session(session):
-    if session.node is None:
+    api = _node_api(session)
+    if api is None:
         return False
 
     try:
-        response = _node_api(session).remove(session.name)
+        response = api.remove(session.name)
     except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
         return False
 
@@ -625,12 +640,40 @@ def cancel_session(session, reason="Cancelled by user"):
 
         session.status = Session.STATUS_CANCELLED
         session.start_requested = False
-        session.save(update_fields=["status", "start_requested"])
+        if session.node is not None:
+            session.cleanup_hostname = session.node.hostname
+            session.cleanup_port = session.node.port
+            session.cleanup_username = session.node.username
+            session.cleanup_password = session.node.password
+        session.save(
+            update_fields=[
+                "status",
+                "start_requested",
+                "cleanup_hostname",
+                "cleanup_port",
+                "cleanup_username",
+                "cleanup_password",
+            ]
+        )
 
         removed = _remove_remote_session(session)
         session.cancel_pending = not removed
         session.last_error = reason if removed else "%s; cancellation pending" % reason
-        session.save(update_fields=["cancel_pending", "last_error"])
+        if removed:
+            session.cleanup_hostname = ""
+            session.cleanup_port = None
+            session.cleanup_username = ""
+            session.cleanup_password = ""
+        session.save(
+            update_fields=[
+                "cancel_pending",
+                "last_error",
+                "cleanup_hostname",
+                "cleanup_port",
+                "cleanup_username",
+                "cleanup_password",
+            ]
+        )
 
     return session
 
@@ -642,7 +685,20 @@ def reconcile_cancelled_session(session):
     if _remove_remote_session(session):
         session.cancel_pending = False
         session.last_error = session.last_error.replace("; cancellation pending", "")
-        session.save(update_fields=["cancel_pending", "last_error"])
+        session.cleanup_hostname = ""
+        session.cleanup_port = None
+        session.cleanup_username = ""
+        session.cleanup_password = ""
+        session.save(
+            update_fields=[
+                "cancel_pending",
+                "last_error",
+                "cleanup_hostname",
+                "cleanup_port",
+                "cleanup_username",
+                "cleanup_password",
+            ]
+        )
 
     return session
 

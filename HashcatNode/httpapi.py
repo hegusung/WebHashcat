@@ -356,6 +356,12 @@ class Server:
             res = {"response": "ok"}
 
             return json.dumps(res)
+        except KeyError:
+            return json.dumps({
+                "response": "error",
+                "code": "session_not_found",
+                "message": "Node session missing",
+            })
         except Exception as e:
             traceback.print_exc()
 
