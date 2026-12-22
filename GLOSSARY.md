@@ -20,7 +20,7 @@ A **Cracking job** accepted by WebHashcat but not yet uploaded to its assigned *
 A **Cracking job** that was running when its assigned **Node** became unavailable and can continue from Hashcat's last restore checkpoint.
 
 **Expired cracking job**:
-A **Cracking job** whose deadline passed before it could be dispatched or resumed.
+A **Cracking job** whose deadline passed before dispatch, resume, or active execution could complete.
 
 **Start request**:
 A persisted instruction to begin an uploaded **Cracking job** when its assigned **Node** is available. It is separate from the job's execution state.
