@@ -186,7 +186,10 @@ def _start_uploaded_session(session):
             return session
         if remote_status in {"Running", "Paused", "Done"}:
             session.last_error = ""
-            session.save(update_fields=["status", "last_error"])
+            session.availability_failures = 0
+            session.save(
+                update_fields=["status", "last_error", "availability_failures"]
+            )
             return session
 
     try:
@@ -763,6 +766,8 @@ def user_session_action(session, action):
         return retry_session(session)
 
     if action not in {"pause", "resume"}:
+        return session
+    if session.status in TERMINAL_STATUSES:
         return session
 
     try:
