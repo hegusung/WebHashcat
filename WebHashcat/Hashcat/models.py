@@ -39,7 +39,9 @@ class Session(models.Model):
     ]
 
     name = models.CharField(max_length=100)
-    hashfile = models.ForeignKey(Hashfile, on_delete=models.CASCADE)
+    hashfile = models.ForeignKey(Hashfile, null=True, on_delete=models.SET_NULL)
+    hashfile_name = models.CharField(max_length=30, default="")
+    configuration_hash = models.CharField(max_length=64, default="")
     node = models.ForeignKey(Node, null=True, on_delete=models.SET_NULL)
     potfile_line_retrieved = models.IntegerField(default=0)
     crack_type = models.CharField(max_length=20, null=True, blank=True)
@@ -55,6 +57,8 @@ class Session(models.Model):
     start_requested = models.BooleanField(default=False)
     last_error = models.TextField(default="", blank=True)
     retry_allowed = models.BooleanField(default=False)
+    cancel_pending = models.BooleanField(default=False)
+    expiry_pending = models.BooleanField(default=False)
     availability_failures = models.IntegerField(default=0)
 
 class Hash(models.Model):

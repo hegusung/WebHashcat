@@ -22,7 +22,7 @@ from Hashcat.models import Session, Hashfile, Hash, Search
 from Utils.hashcat import Hashcat
 from Utils.models import Task
 from Utils.utils import only_one
-from Utils.session_coordinator import reconcile_session
+from Utils.session_coordinator import reconcile_cancelled_session, reconcile_session
 
 logger = get_task_logger(__name__)
 
@@ -221,6 +221,12 @@ def reconcile_sessions_task():
         ]
     ):
         reconcile_session(session)
+
+    for session in Session.objects.filter(
+        status=Session.STATUS_CANCELLED,
+        cancel_pending=True,
+    ):
+        reconcile_cancelled_session(session)
 
 
 @app.task(name="update_potfile_task")

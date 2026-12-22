@@ -16,7 +16,7 @@ import string
 import operator
 if os.name == 'nt':
     import win32console
-from peewee import Model, SqliteDatabase, CharField, DateTimeField, ForeignKeyField, IntegerField, BooleanField, TextField, BlobField, FloatField
+from peewee import Model, SqliteDatabase, CharField, DateTimeField, ForeignKeyField, IntegerField, BooleanField, TextField, BlobField, FloatField, OperationalError
 
 database = SqliteDatabase(os.path.dirname(os.path.abspath( __file__ )) + os.sep + "hashcatnode.db")
 
@@ -238,7 +238,7 @@ class Hashcat(object):
         Create a new session
     """
     @classmethod
-    def create_session(self, name, crack_type, hash_file, hash_mode_id, wordlist, custom_file, rule, mask, username_included, device_type, brain_mode, end_timestamp, hashcat_debug_file):
+    def create_session(self, name, crack_type, hash_file, hash_mode_id, wordlist, custom_file, rule, mask, username_included, device_type, brain_mode, end_timestamp, hashcat_debug_file, configuration_hash=""):
 
         if name in self.sessions:
             raise Exception("This session name has already been used")
@@ -308,6 +308,7 @@ class Hashcat(object):
             time_started=None,
             progress=0,
             reason="",
+            configuration_hash=configuration_hash,
         )
         self.sessions[str(session.name)] = session
         session.setup()
@@ -338,6 +339,12 @@ class Hashcat(object):
     """
     @classmethod
     def reload_sessions(self):
+        try:
+            database.execute_sql("SELECT configuration_hash FROM session LIMIT 1")
+        except OperationalError:
+            database.execute_sql(
+                "ALTER TABLE session ADD COLUMN configuration_hash VARCHAR(64) NOT NULL DEFAULT ''"
+            )
 
         for session in Session.select():
             if session.session_status == "Running":
@@ -460,6 +467,7 @@ class Session(Model):
     time_started = DateTimeField(null=True)
     progress = FloatField()
     reason = TextField()
+    configuration_hash = CharField(default="")
 
     class Meta:
         database = database
@@ -656,6 +664,7 @@ class Session(Model):
         return {
             "name": self.name,
             "crack_type": self.crack_type,
+            "configuration_hash": self.configuration_hash,
             "device_type": self.device_type,
             "rule": os.path.basename(self.rule_file)[:-5] if self.rule_file else None,
             "mask": mask,

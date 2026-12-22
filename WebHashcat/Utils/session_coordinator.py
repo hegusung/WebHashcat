@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import json
 import os
 import random
@@ -20,6 +21,33 @@ TERMINAL_STATUSES = {
 
 def _session_name():
     return "".join(random.choice(string.ascii_uppercase + string.digits) for _ in range(20))
+def _configuration_hash(
+    hashfile,
+    crack_type,
+    rule,
+    wordlist,
+    mask,
+    custom_words,
+    device_type,
+    brain_mode,
+    end_timestamp,
+    hashcat_debug_file,
+):
+    configuration = {
+        "hash_type": hashfile.hash_type,
+        "crack_type": crack_type,
+        "rule": rule,
+        "wordlist": wordlist,
+        "mask": mask,
+        "custom_words": custom_words,
+        "device_type": device_type,
+        "brain_mode": brain_mode,
+        "end_timestamp": end_timestamp,
+        "hashcat_debug_file": hashcat_debug_file,
+        "username_included": hashfile.username_included,
+    }
+    encoded = json.dumps(configuration, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _is_unavailable_error(exc):
@@ -83,6 +111,7 @@ def _create_on_node(session):
             session.brain_mode,
             session.end_timestamp,
             session.hashcat_debug_file,
+            session.configuration_hash,
         )
 
     if session.crack_type == "mask":
@@ -95,6 +124,7 @@ def _create_on_node(session):
             session.brain_mode,
             session.end_timestamp,
             session.hashcat_debug_file,
+            session.configuration_hash,
         )
 
     raise ValueError("Unsupported cracking type: %s" % session.crack_type)
@@ -112,14 +142,22 @@ def _start_uploaded_session(session):
         response = api.action(session.name, "start")
     except (requests.exceptions.RequestException, OSError, ValueError, LookupError) as exc:
         if _is_unavailable_error(exc):
-            _record_reconciliation_failure(session, str(exc) or "Node unavailable")
+            _record_reconciliation_failure(
+                session,
+                str(exc) or "Node unavailable",
+                count_for_interruption=False,
+            )
             return session
 
         _save_permanent_failure(session, str(exc))
         return session
 
     if response is None:
-        _record_reconciliation_failure(session, "Node unavailable")
+        _record_reconciliation_failure(
+            session,
+            "Node unavailable",
+            count_for_interruption=False,
+        )
         return session
 
     if response.get("response") == "error":
@@ -131,6 +169,67 @@ def _start_uploaded_session(session):
     session.last_error = ""
     session.save(update_fields=["status", "availability_failures", "last_error"])
     return session
+
+
+def _adopt_existing_session(session, response):
+    if not isinstance(response, dict):
+        return False
+
+    if response.get("response") == "error":
+        if _is_missing_session(response):
+            return False
+
+        _save_permanent_failure(
+            session,
+            response.get("message", "Node rejected status"),
+            retry_allowed=True,
+        )
+        return True
+
+    if (
+        session.configuration_hash
+        and response.get("configuration_hash")
+        and response["configuration_hash"] != session.configuration_hash
+    ):
+        _save_permanent_failure(
+            session,
+            "Session configuration conflict",
+            retry_allowed=False,
+        )
+        return True
+
+    remote_status = response.get("status")
+    if remote_status == "Error":
+        _save_permanent_failure(
+            session,
+            response.get("reason", "Node session failed"),
+            retry_allowed=True,
+        )
+        return True
+
+    session.status = {
+        "Running": Session.STATUS_RUNNING,
+        "Paused": Session.STATUS_PAUSED,
+        "Done": Session.STATUS_DONE,
+        "Aborted": Session.STATUS_INTERRUPTED,
+    }.get(remote_status, Session.STATUS_UPLOADED)
+    session.availability_failures = 0
+    session.last_error = ""
+    session.retry_allowed = False
+    session.save(
+        update_fields=[
+            "status",
+            "availability_failures",
+            "last_error",
+            "retry_allowed",
+        ]
+    )
+    if session.start_requested and session.status in {
+        Session.STATUS_UPLOADED,
+        Session.STATUS_INTERRUPTED,
+    }:
+        _start_uploaded_session(session)
+    return True
 
 
 def dispatch_session(session):
@@ -162,6 +261,23 @@ def dispatch_session(session):
     if session.status == Session.STATUS_UPLOADED:
         if session.start_requested:
             return _start_uploaded_session(session)
+        return session
+
+    try:
+        existing = _node_api(session).get_session_info(session.name)
+    except (requests.exceptions.RequestException, OSError, ValueError, LookupError) as exc:
+        if _is_unavailable_error(exc):
+            _save_availability_failure(session, str(exc) or "Node unavailable")
+            return session
+
+        _save_permanent_failure(session, str(exc))
+        return session
+
+    if existing is None:
+        _save_availability_failure(session, "Node unavailable")
+        return session
+
+    if _adopt_existing_session(session, existing):
         return session
 
     try:
@@ -220,12 +336,14 @@ def request_start(session):
     return dispatch_session(session)
 
 
-def _record_reconciliation_failure(session, message):
-    session.availability_failures += 1
+def _record_reconciliation_failure(session, message, count_for_interruption=True):
+    if count_for_interruption:
+        session.availability_failures += 1
     session.last_error = message
 
     if (
-        session.status == Session.STATUS_RUNNING
+        count_for_interruption
+        and session.status == Session.STATUS_RUNNING
         and session.availability_failures >= 2
     ):
         session.status = Session.STATUS_INTERRUPTED
@@ -248,27 +366,47 @@ def _is_missing_session(response):
     )
 
 
+def _expire_session(session):
+    if session.status not in {Session.STATUS_RUNNING, Session.STATUS_PAUSED}:
+        session.status = Session.STATUS_EXPIRED
+        session.expiry_pending = False
+        session.last_error = "Job deadline passed"
+        session.save(update_fields=["status", "expiry_pending", "last_error"])
+        return session
+
+    if session.node is None:
+        session.status = Session.STATUS_EXPIRED
+        session.expiry_pending = False
+        session.last_error = "Job deadline passed"
+        session.save(update_fields=["status", "expiry_pending", "last_error"])
+        return session
+
+    try:
+        response = _node_api(session).action(session.name, "quit")
+    except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
+        response = None
+
+    stopped = response is not None and (
+        response.get("response") != "error" or _is_missing_session(response)
+    )
+    if stopped:
+        session.status = Session.STATUS_EXPIRED
+        session.expiry_pending = False
+        session.last_error = "Job deadline passed"
+    else:
+        session.expiry_pending = True
+        session.last_error = "Job deadline passed; stop pending"
+
+    session.save(update_fields=["status", "expiry_pending", "last_error"])
+    return session
+
+
 def reconcile_session(session):
     if session.status in TERMINAL_STATUSES:
         return session
 
-    if _is_expired(session):
-        if session.status in {Session.STATUS_RUNNING, Session.STATUS_PAUSED}:
-            try:
-                api = HashcatAPI(
-                    session.node.hostname,
-                    session.node.port,
-                    session.node.username,
-                    session.node.password,
-                )
-                api.action(session.name, "quit")
-            except (requests.exceptions.RequestException, OSError):
-                pass
-
-        session.status = Session.STATUS_EXPIRED
-        session.last_error = "Job deadline passed"
-        session.save(update_fields=["status", "last_error"])
-        return session
+    if _is_expired(session) or session.expiry_pending:
+        return _expire_session(session)
 
     api = HashcatAPI(
         session.node.hostname,
@@ -312,9 +450,16 @@ def reconcile_session(session):
         return session
 
     if (
-        session.crack_type
-        and response.get("crack_type")
-        and response["crack_type"] != session.crack_type
+        (
+            session.configuration_hash
+            and response.get("configuration_hash")
+            and response["configuration_hash"] != session.configuration_hash
+        )
+        or (
+            session.crack_type
+            and response.get("crack_type")
+            and response["crack_type"] != session.crack_type
+        )
     ):
         _save_permanent_failure(
             session,
@@ -386,18 +531,52 @@ def _node_api(session):
     )
 
 
-def cancel_session(session, reason="Cancelled by user"):
-    if session.status not in {Session.STATUS_CANCELLED, Session.STATUS_DONE}:
-        try:
-            if session.status != Session.STATUS_QUEUED:
-                _node_api(session).remove(session.name)
-        except (requests.exceptions.RequestException, OSError):
-            pass
+def _remove_remote_session(session):
+    if session.node is None:
+        return True
 
-        session.status = Session.STATUS_CANCELLED
-        session.start_requested = False
-        session.last_error = reason
-        session.save(update_fields=["status", "start_requested", "last_error"])
+    try:
+        response = _node_api(session).remove(session.name)
+    except (requests.exceptions.RequestException, OSError, ValueError, LookupError):
+        return False
+
+    if response is None:
+        return False
+
+    if response.get("response") == "error":
+        return _is_missing_session(response)
+
+    return True
+
+
+def cancel_session(session, reason="Cancelled by user"):
+    if session.status == Session.STATUS_DONE:
+        return session
+
+    removed = _remove_remote_session(session)
+    session.status = Session.STATUS_CANCELLED
+    session.start_requested = False
+    session.cancel_pending = not removed
+    session.last_error = reason if removed else "%s; cancellation pending" % reason
+    session.save(
+        update_fields=[
+            "status",
+            "start_requested",
+            "cancel_pending",
+            "last_error",
+        ]
+    )
+    return session
+
+
+def reconcile_cancelled_session(session):
+    if session.status != Session.STATUS_CANCELLED or not session.cancel_pending:
+        return session
+
+    if _remove_remote_session(session):
+        session.cancel_pending = False
+        session.last_error = session.last_error.replace("; cancellation pending", "")
+        session.save(update_fields=["cancel_pending", "last_error"])
 
     return session
 
@@ -429,7 +608,7 @@ def retry_session(session):
 def user_session_action(session, action):
     if action == "start":
         return request_start(session)
-    if action in {"remove", "cancel"}:
+    if action in {"remove", "cancel", "quit"}:
         return cancel_session(session)
     if action == "retry":
         return retry_session(session)
@@ -441,14 +620,22 @@ def user_session_action(session, action):
         response = _node_api(session).action(session.name, action)
     except (requests.exceptions.RequestException, OSError, ValueError, LookupError) as exc:
         if _is_unavailable_error(exc):
-            _record_reconciliation_failure(session, str(exc) or "Node unavailable")
+            _record_reconciliation_failure(
+                session,
+                str(exc) or "Node unavailable",
+                count_for_interruption=False,
+            )
             return session
 
         _save_permanent_failure(session, str(exc))
         return session
 
     if response is None:
-        _record_reconciliation_failure(session, "Node unavailable")
+        _record_reconciliation_failure(
+            session,
+            "Node unavailable",
+            count_for_interruption=False,
+        )
         return session
 
     if response.get("response") == "error":
@@ -484,9 +671,23 @@ def create_session_job(
     end_timestamp,
     hashcat_debug_file,
 ):
+    configuration_hash = _configuration_hash(
+        hashfile,
+        crack_type,
+        rule,
+        wordlist,
+        mask,
+        custom_words,
+        device_type,
+        brain_mode,
+        end_timestamp,
+        hashcat_debug_file,
+    )
     session = Session.objects.create(
         name=_session_name(),
         hashfile=hashfile,
+        hashfile_name=hashfile.name,
+        configuration_hash=configuration_hash,
         node=node,
         crack_type=crack_type,
         rule=rule,

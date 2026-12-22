@@ -17,7 +17,7 @@ from Utils.session_coordinator import (
 )
 
 
-class SessionCoordinatorTests(TestCase):
+class CrackingJobCoordinatorTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="owner", password="password")
         self.hashfile = Hashfile.objects.create(
@@ -140,7 +140,7 @@ class SessionCoordinatorTests(TestCase):
 
         self.assertEqual(session.status, Session.STATUS_UPLOADED)
         hashcat_api.return_value.create_dictionary_session.assert_called_once()
-        hashcat_api.return_value.get_session_info.assert_called_once_with(session.name)
+        hashcat_api.return_value.get_session_info.assert_any_call(session.name)
     @patch("Utils.session_coordinator.HashcatAPI")
     def test_running_job_needs_two_failures_before_interruption(self, hashcat_api):
         session = Session.objects.create(

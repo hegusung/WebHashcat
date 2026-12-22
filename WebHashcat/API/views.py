@@ -455,6 +455,7 @@ def api_hashfile_sessions(request):
             Session.STATUS_FAILED,
             Session.STATUS_CANCELLED,
             Session.STATUS_EXPIRED,
+            Session.STATUS_DONE,
         }:
             buttons = ""
             if session.status in {Session.STATUS_QUEUED, Session.STATUS_INTERRUPTED}:
@@ -464,7 +465,9 @@ def api_hashfile_sessions(request):
                 buttons = "<button title='Retry session' type='button' class='btn btn-warning btn-xs' onClick='session_action(\"%s\", \"retry\")'><span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
 
             status = escape(session.status)
-            if session.last_error:
+            if session.status == Session.STATUS_INTERRUPTED:
+                status += " <a href='#' data-toggle='tooltip' data-placement='right' title='Recovery resumes from the last checkpoint; work since that checkpoint may repeat'><span class='glyphicon glyphicon-info-sign' aria-hidden='true'></span></a>"
+            elif session.last_error:
                 status += " <a href='#' data-toggle='tooltip' data-placement='right' title='%s'><span class='glyphicon glyphicon-info-sign' aria-hidden='true'></span></a>" % escape(session.last_error)
 
             data.append({

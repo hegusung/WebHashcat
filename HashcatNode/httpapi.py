@@ -289,6 +289,7 @@ class Server:
                 int(data["brain_mode"]),
                 int(data["end_timestamp"]) if data["end_timestamp"] != None else None,
                 data["hashcat_debug_file"],
+                data.get("configuration_hash", ""),
             )
 
             res = {"response": "ok"}

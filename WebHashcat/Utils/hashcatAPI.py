@@ -26,7 +26,7 @@ class HashcatAPI(object):
     def get_hashcat_info(self):
         return self.send("/hashcatInfo")
 
-    def create_dictionary_session(self, session_name, hashfile, rule, wordlist, custom_words, device_type, brain_mode, end_timestamp, hashcat_debug_file):
+    def create_dictionary_session(self, session_name, hashfile, rule, wordlist, custom_words, device_type, brain_mode, end_timestamp, hashcat_debug_file, configuration_hash=""):
         hashfile_path = os.path.join(os.path.dirname(__file__), "..", "Files", "Hashfiles", hashfile.hashfile)
 
         from Utils.hashcat import Hashcat
@@ -48,6 +48,7 @@ class HashcatAPI(object):
                 "brain_mode": brain_mode,
                 "end_timestamp": end_timestamp,
                 "hashcat_debug_file": hashcat_debug_file,
+                "configuration_hash": configuration_hash,
             }
 
             res = self.post_file("/createSession", payload, hashfile_path)
@@ -56,7 +57,7 @@ class HashcatAPI(object):
 
         return res
 
-    def create_mask_session(self, session_name, hashfile, mask, custom_masks, device_type, brain_mode, end_timestamp, hashcat_debug_file):
+    def create_mask_session(self, session_name, hashfile, mask, custom_masks, device_type, brain_mode, end_timestamp, hashcat_debug_file, configuration_hash=""):
         hashfile_path = os.path.join(os.path.dirname(__file__), "..", "Files", "Hashfiles", hashfile.hashfile)
 
         from Utils.hashcat import Hashcat
@@ -79,6 +80,7 @@ class HashcatAPI(object):
                 "brain_mode": brain_mode,
                 "end_timestamp": end_timestamp,
                 "hashcat_debug_file": hashcat_debug_file,
+                "configuration_hash": configuration_hash,
             }
 
             res = self.post_file("/createSession", payload, hashfile_path)
@@ -174,7 +176,10 @@ class HashcatAPI(object):
             if res.status_code in [200, 201]:
                 return json.loads(data)
             else:
-                return None
+                return {
+                    "response": "error",
+                    "message": "Node returned HTTP %d" % res.status_code,
+                }
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             return None
 
@@ -206,7 +211,10 @@ class HashcatAPI(object):
             return None
 
         if res.status_code not in [200, 201]:
-            return None
+            return {
+                "response": "error",
+                "message": "Node returned HTTP %d" % res.status_code,
+            }
 
         return json.loads(res.text)
 

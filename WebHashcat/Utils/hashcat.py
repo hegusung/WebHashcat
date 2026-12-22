@@ -661,7 +661,7 @@ class Hashcat(object):
                 for session in Session.objects.all():
                     try:
                         node = session.node
-                        if node is None:
+                        if node is None or session.hashfile is None:
                             continue
 
                         hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
@@ -758,7 +758,6 @@ class Hashcat(object):
         start = time.perf_counter()
         # deletion is faster using raw SQL queries
         cursor = connection.cursor()
-        cursor.execute("DELETE FROM Hashcat_session WHERE hashfile_id = %s", [hashfile.id])
         cursor.execute("DELETE FROM Hashcat_hash WHERE hashfile_id = %s", [hashfile.id])
         cursor.close()
         hashfile.delete()

@@ -8,7 +8,7 @@ from Nodes.models import Node
 from API.views import api_hashfile_sessions
 
 
-class SessionStatusApiTests(TestCase):
+class CrackingJobStatusApiTests(TestCase):
     def test_queued_job_exposes_start_and_cancel_controls(self):
         user = User.objects.create_user(username="owner", password="password")
         hashfile = Hashfile.objects.create(
