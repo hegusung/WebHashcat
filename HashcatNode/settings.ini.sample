@@ -1,5 +1,6 @@
 [General]
 loglevel = warning
+integrity = filename
 
 [Server]
 bind = 0.0.0.0
@@ -13,6 +14,7 @@ hashes_dir = /path/to/hashcatnode/hashes/dir
 rule_dir = /path/to/hashcatnode/rule/dir
 wordlist_dir = /path/to/hashcatnode/wordlist/dir
 mask_dir = /path/to/hashcatnode/mask/dir
+custom_dir = custom_lists
 workload_profile = 3
 
 [Brain]

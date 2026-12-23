@@ -4,7 +4,7 @@ potfile = /webhashcat/Files/potfile
 integrity = filename
 
 [LDAP]
-enabled = true
+enabled = false
 url = ldap://ldap.company.internal
 bind_user = uid=bind_hashcat,cn=users,dc=company,dc=internal
 bind_password = bind_hashcat_password
