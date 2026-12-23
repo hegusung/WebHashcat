@@ -212,17 +212,27 @@ class Hashcat(object):
                     if not batch:
                         return
 
-                    with transaction.atomic():
-                        for values in batch:
-                            Hash.objects.filter(
-                                hash_hash=values[0],
-                                hash_type=hashfile.hash_type,
-                            ).update(
-                                password=values[1],
-                                password_len=values[2],
-                                password_charset=values[3],
-                                password_mask=values[4],
-                            )
+                    for attempt in range(3):
+                        try:
+                            with transaction.atomic():
+                                for values in batch:
+                                    Hash.objects.filter(
+                                        hash_hash=values[0],
+                                        hash_type=hashfile.hash_type,
+                                    ).update(
+                                        password=values[1],
+                                        password_len=values[2],
+                                        password_charset=values[3],
+                                        password_mask=values[4],
+                                    )
+                            break
+                        except OperationalError as exc:
+                            if (
+                                "locked" not in str(exc).lower()
+                                and "busy" not in str(exc).lower()
+                            ) or attempt == 2:
+                                raise
+                            time.sleep(0.1 * (attempt + 1))
                     batch.clear()
 
                 for line in open(cracked_file.name, encoding="utf-8"):
@@ -244,11 +254,13 @@ class Hashcat(object):
                         update_batch()
 
                 update_batch()
-                hashfile.cracked_count = Hash.objects.filter(
+                cracked_count = Hash.objects.filter(
                     hashfile_id=hashfile.id,
                     password__isnull=False,
                 ).count()
-                hashfile.save()
+                Hashfile.objects.filter(pk=hashfile.pk).update(
+                    cracked_count=cracked_count,
+                )
                 os.remove(cracked_file.name)
                 return
 
