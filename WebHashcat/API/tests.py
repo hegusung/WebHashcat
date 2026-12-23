@@ -100,3 +100,41 @@ class CrackingJobStatusApiTests(TestCase):
             dashboard_payload["data"][0]["remaining"],
             "Node unavailable",
         )
+    def test_failed_job_remains_failed_when_node_is_unavailable(self):
+        user = User.objects.create_user(username="owner", password="password")
+        hashfile = Hashfile.objects.create(
+            owner=user,
+            name="hashes",
+            hashfile="hashes.list",
+            hash_type=0,
+            line_count=1,
+            username_included=False,
+        )
+        node = Node.objects.create(
+            name="offline-node",
+            hostname="127.0.0.1",
+            port=443,
+            username="node",
+            password="password",
+        )
+        Session.objects.create(
+            name="FAILEDJOB",
+            hashfile=hashfile,
+            node=node,
+            owner=user,
+            crack_type="dictionary",
+            wordlist="words",
+            status=Session.STATUS_FAILED,
+            last_error="Node rejected the session",
+        )
+
+        request = RequestFactory().get(
+            "/api/hashfile_sessions",
+            {"draw": "1", "hashfile_id": str(hashfile.id)},
+        )
+        request.user = user
+
+        response = api_hashfile_sessions(request)
+        payload = json.loads(response.content)
+
+        self.assertEqual(payload["data"][0]["status"].split(" ", 1)[0], "Failed")
