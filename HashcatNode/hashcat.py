@@ -577,7 +577,7 @@ class Session(Model):
         cmd_line += ["--potfile-path", self.pot_file]
 
         if restore:
-            cmd_line += ["--restore-position"]
+            cmd_line += ["--restore"]
 
         if Hashcat.brain['enabled'] == 'true' and self.brain_mode != 0:
             cmd_line += ['-z']

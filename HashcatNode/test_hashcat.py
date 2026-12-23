@@ -6,7 +6,7 @@ from hashcat import Hashcat, Session
 
 
 class HashcatRestoreTests(TestCase):
-    def test_interrupted_cracking_job_uses_restore_position(self):
+    def test_interrupted_cracking_job_uses_restore(self):
         session = Session(
             name="RESTOREJOB",
             crack_type="dictionary",
@@ -44,8 +44,8 @@ class HashcatRestoreTests(TestCase):
             session.session_thread()
 
         command = popen.call_args.args[0]
-        self.assertIn("--restore-position", command)
-        self.assertNotIn("--restore", command)
+        self.assertIn("--restore", command)
+        self.assertNotIn("--restore-position", command)
         self.assertIn("-m", command)
         self.assertIn("0", command)
         self.assertIn("/hashes/input.list", command)
