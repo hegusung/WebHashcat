@@ -1,5 +1,5 @@
 import os
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import requests
 from django.contrib.auth.models import User
@@ -7,6 +7,7 @@ from django.test import TestCase
 
 from Hashcat.models import Hashfile, Session
 from Nodes.models import Node
+from Utils.hashcat import Hashcat
 from Utils.session_coordinator import (
     cancel_session,
     create_session_job,
@@ -409,3 +410,34 @@ class CrackingJobCoordinatorTests(TestCase):
         self.assertEqual(session.status, Session.STATUS_CANCELLED)
         self.assertEqual(session.last_error, "Source hashfile deleted")
         hashcat_api.return_value.create_dictionary_session.assert_not_called()
+    @patch("Utils.hashcat.HashcatAPI")
+    @patch("Utils.hashcat.Lock.objects.select_for_update")
+    def test_potfile_sync_skips_cancelled_sessions(self, select_for_update, hashcat_api):
+        Session.objects.create(
+            name="CANCELLEDPOT",
+            hashfile=self.hashfile,
+            node=self.node,
+            owner=self.user,
+            status=Session.STATUS_CANCELLED,
+            potfile_line_retrieved=0,
+        )
+        Session.objects.create(
+            name="ACTIVEPOT",
+            hashfile=self.hashfile,
+            node=self.node,
+            owner=self.user,
+            status=Session.STATUS_RUNNING,
+            potfile_line_retrieved=0,
+        )
+        select_for_update.return_value.filter.return_value = []
+        hashcat_api.return_value.get_potfile.return_value = None
+
+        Hashcat.update_potfile()
+
+        hashcat_api.assert_called_once_with(
+            self.node.hostname,
+            self.node.port,
+            self.node.username,
+            self.node.password,
+        )
+        hashcat_api.return_value.get_potfile.assert_called_once_with("ACTIVEPOT", 0)

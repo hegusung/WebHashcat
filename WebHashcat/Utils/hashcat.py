@@ -719,6 +719,12 @@ class Hashcat(object):
                 # update the potfile
                 for session in Session.objects.all():
                     try:
+                        if session.status in {
+                            Session.STATUS_CANCELLED,
+                            Session.STATUS_EXPIRED,
+                        }:
+                            continue
+
                         node = session.node
                         if node is None or session.hashfile is None:
                             continue
