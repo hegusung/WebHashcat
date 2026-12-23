@@ -67,11 +67,18 @@ def _dashboard_session_buttons(session):
             "onClick='session_action(\"%s\", \"pause\")'>"
             "<span class='glyphicon glyphicon-pause'></span></button>" % escape(session.name)
         )
+    elif session.status == Session.STATUS_INTERRUPTED:
+        buttons.append(
+            "<button title='Retry session' type='button' class='btn btn-warning btn-xs' "
+            "onClick='session_action(\"%s\", \"retry\")'>"
+            "<span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
+        )
 
     if session.status in {
         Session.STATUS_UPLOADED,
         Session.STATUS_PAUSED,
         Session.STATUS_RUNNING,
+        Session.STATUS_INTERRUPTED,
     }:
         buttons.append(
             "<button title='Cancel session' type='button' class='btn btn-danger btn-xs' "
@@ -252,7 +259,6 @@ def api_running_sessions(request):
     for session in session_list:
         if session.status in {
             Session.STATUS_QUEUED,
-            Session.STATUS_INTERRUPTED,
             Session.STATUS_FAILED,
             Session.STATUS_CANCELLED,
             Session.STATUS_EXPIRED,
@@ -264,7 +270,11 @@ def api_running_sessions(request):
         if node is None:
             continue
 
-        if session.status in {Session.STATUS_UPLOADED, Session.STATUS_PAUSED}:
+        if session.status in {
+            Session.STATUS_UPLOADED,
+            Session.STATUS_PAUSED,
+            Session.STATUS_INTERRUPTED,
+        }:
             data.append({
                 "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
                 "node": escape(node.name),

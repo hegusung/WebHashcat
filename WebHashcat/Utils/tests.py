@@ -279,6 +279,7 @@ class CrackingJobCoordinatorTests(TestCase):
             crack_type="dictionary",
             wordlist="words",
             status=Session.STATUS_INTERRUPTED,
+            start_requested=True,
         )
         hashcat_api.return_value.get_session_info.return_value = {
             "response": "ok",

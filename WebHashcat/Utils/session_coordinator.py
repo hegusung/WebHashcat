@@ -637,6 +637,17 @@ def _reconcile_session_locked(session):
     elif remote_status == "Aborted":
         if session.status == Session.STATUS_PAUSED:
             session.status = Session.STATUS_PAUSED
+        elif not session.start_requested:
+            session.status = Session.STATUS_UPLOADED
+            session.save(
+                update_fields=[
+                    "status",
+                    "availability_failures",
+                    "last_error",
+                    "uploaded_once",
+                ]
+            )
+            return session
         else:
             session.status = Session.STATUS_INTERRUPTED
             session.checkpoint_warning = True
