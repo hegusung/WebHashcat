@@ -65,7 +65,7 @@ def _dashboard_session_buttons(session):
         buttons.append(
             "<button title='Pause session' type='button' class='btn btn-warning btn-xs' "
             "onClick='session_action(\"%s\", \"pause\")'>"
-            " <span class='glyphicon glyphicon-pause'></span></button>" % escape(session.name)
+            "<span class='glyphicon glyphicon-pause'></span></button>" % escape(session.name)
         )
     elif session.status == Session.STATUS_QUEUED and session.start_requested and session.availability_failures:
         buttons.append(
@@ -79,19 +79,6 @@ def _dashboard_session_buttons(session):
             "onClick='session_action(\"%s\", \"retry\")'>"
             "<span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
         )
-
-    if session.status in {
-        Session.STATUS_QUEUED,
-        Session.STATUS_UPLOADED,
-        Session.STATUS_PAUSED,
-        Session.STATUS_RUNNING,
-        Session.STATUS_INTERRUPTED,
-    }:
-        buttons.append(
-            "<button title='Retry session' type='button' class='btn btn-warning btn-xs' "
-            "onClick='session_action(\"%s\", \"retry\")'>"
-            "<span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
-        )
     elif session.status == Session.STATUS_FAILED and session.retry_allowed:
         buttons.append(
             "<button title='Retry now' type='button' class='btn btn-warning btn-xs' "
@@ -100,6 +87,7 @@ def _dashboard_session_buttons(session):
         )
 
     if session.status in {
+        Session.STATUS_QUEUED,
         Session.STATUS_UPLOADED,
         Session.STATUS_PAUSED,
         Session.STATUS_RUNNING,
