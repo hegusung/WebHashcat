@@ -205,6 +205,32 @@ class Hashcat(object):
         if os.path.exists(cracked_file.name):
             start = time.perf_counter()
 
+            if connection.vendor == "sqlite":
+                for line in open(cracked_file.name, encoding="utf-8"):
+                    line = line.strip()
+                    password = line.split(":")[-1]
+                    password_hash = ":".join(line.split(":")[0:-1])
+                    password_hash_hash = sha1(password_hash.encode()).hexdigest()
+                    pass_len, pass_charset, _, pass_mask, _ = analyze_password(password)
+
+                    Hash.objects.filter(
+                        hash_hash=password_hash_hash,
+                        hash_type=hashfile.hash_type,
+                    ).update(
+                        password=password,
+                        password_len=pass_len,
+                        password_charset=pass_charset,
+                        password_mask=pass_mask,
+                    )
+
+                hashfile.cracked_count = Hash.objects.filter(
+                    hashfile_id=hashfile.id,
+                    password__isnull=False,
+                ).count()
+                hashfile.save()
+                os.remove(cracked_file.name)
+                return
+
             cursor = connection.cursor()
             tmp_table_name = "tmp_table_%s" % ''.join(random.choice(string.ascii_lowercase+string.digits) for i in range(10))
             try:
