@@ -413,6 +413,7 @@ def api_error_sessions(request):
                     "wordlist": escape(wordlist),
                     "status": escape(session_info["status"]),
                     "reason": escape(session_info["reason"]),
+                    "buttons": "",
                 })
             elif session_info['response'] == 'error':
                 data.append({
