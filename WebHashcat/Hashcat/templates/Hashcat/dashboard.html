@@ -80,6 +80,7 @@
                      <td><b>Remaining time</b></td>
                      <td><b>Progress</b></td>
                      <td><b>Speed</b></td>
+                     <td><b>Actions</b></td>
                   </tr>
                   </thead>
                </table>
@@ -283,6 +284,7 @@
                   { "data": "remaining", "width": "30%", "targets": 5},
                   { "data": "progress", "width": "5%", "targets": 6},
                   { "data": "speed", "width": "15%", "targets": 7},
+                  { "data": "buttons", "width": "10%", "targets": 8},
                ],
                "ajax": {
                   "url": "{% url 'API:api_running_sessions' %}",
@@ -298,6 +300,22 @@
         });
 
 
+    </script>
+
+    <script type="text/javascript">
+        function session_action(session_name, action){
+            $.ajax({
+                'url' : '{% url "API:api_session_action" %}',
+                'type' : 'GET',
+                'data' : {
+                    'session_name' : session_name,
+                    'action' : action
+                },
+                'success' : function() {
+                    $('#running_session_table').DataTable().ajax.reload();
+                }
+            });
+        }
     </script>
 
     <script type="text/javascript">

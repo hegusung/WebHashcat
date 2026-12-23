@@ -45,6 +45,43 @@ from Utils.tasks import remove_hashfile_task
 from Utils.utils import init_hashfile_locks
 from Utils.tasks import import_hashfile_task, run_search_task
 from Utils.session_coordinator import user_session_action
+
+
+def _dashboard_session_buttons(session):
+    buttons = []
+    if session.status == Session.STATUS_UPLOADED:
+        buttons.append(
+            "<button title='Start session' type='button' class='btn btn-success btn-xs' "
+            "onClick='session_action(\"%s\", \"start\")'>"
+            "<span class='glyphicon glyphicon-play'></span></button>" % escape(session.name)
+        )
+    elif session.status == Session.STATUS_PAUSED:
+        buttons.append(
+            "<button title='Resume session' type='button' class='btn btn-success btn-xs' "
+            "onClick='session_action(\"%s\", \"resume\")'>"
+            "<span class='glyphicon glyphicon-play'></span></button>" % escape(session.name)
+        )
+    elif session.status == Session.STATUS_RUNNING:
+        buttons.append(
+            "<button title='Pause session' type='button' class='btn btn-warning btn-xs' "
+            "onClick='session_action(\"%s\", \"pause\")'>"
+            "<span class='glyphicon glyphicon-pause'></span></button>" % escape(session.name)
+        )
+
+    if session.status in {
+        Session.STATUS_UPLOADED,
+        Session.STATUS_PAUSED,
+        Session.STATUS_RUNNING,
+    }:
+        buttons.append(
+            "<button title='Cancel session' type='button' class='btn btn-danger btn-xs' "
+            "onClick='session_action(\"%s\", \"cancel\")'>"
+            "<span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
+        )
+
+    return "".join(buttons)
+
+
 # Create your views here.
 
 @login_required
@@ -227,6 +264,20 @@ def api_running_sessions(request):
         if node is None:
             continue
 
+        if session.status in {Session.STATUS_UPLOADED, Session.STATUS_PAUSED}:
+            data.append({
+                "hashfile": escape(session.hashfile.name if session.hashfile else session.hashfile_name),
+                "node": escape(node.name),
+                "type": escape(session.crack_type or ""),
+                "rule_mask": escape(session.rule or session.mask or ""),
+                "wordlist": escape(session.wordlist or ""),
+                "remaining": escape(session.status),
+                "progress": "",
+                "speed": "",
+                "buttons": _dashboard_session_buttons(session),
+            })
+            continue
+
         try:
             hashcat_api = HashcatAPI(node.hostname, node.port, node.username, node.password)
             session_info = hashcat_api.get_session_info(session.name)
@@ -241,6 +292,7 @@ def api_running_sessions(request):
                     "remaining": "",
                     "progress": "",
                     "speed": "",
+                    "buttons": _dashboard_session_buttons(session),
                 })
 
             elif session_info['response'] != 'error' and session_info["status"] == "Running":
@@ -260,6 +312,7 @@ def api_running_sessions(request):
                     "remaining": session_info["time_estimated"],
                     "progress": "%s %%" % session_info["progress"],
                     "speed": session_info["speed"].split('@')[0].strip(),
+                    "buttons": _dashboard_session_buttons(session),
                 })
         except ConnectionRefusedError:
             pass

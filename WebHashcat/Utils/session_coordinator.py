@@ -865,6 +865,14 @@ def _retry_session_locked(session):
                 return session
 
             if isinstance(current, dict) and current.get("response") != "error":
+                if _configuration_conflict(session, current):
+                    _save_permanent_failure(
+                        session,
+                        "Session configuration conflict",
+                        retry_allowed=False,
+                    )
+                    return session
+
                 remote_status = current.get("status")
                 if remote_status in {"Running", "Paused", "Done"}:
                     session.status = {
