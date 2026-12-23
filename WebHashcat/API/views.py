@@ -73,6 +73,12 @@ def _dashboard_session_buttons(session):
             "onClick='session_action(\"%s\", \"retry\")'>"
             "<span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
         )
+    elif session.status == Session.STATUS_FAILED and session.retry_allowed:
+        buttons.append(
+            "<button title='Retry now' type='button' class='btn btn-warning btn-xs' "
+            "onClick='session_action(\"%s\", \"retry\")'>"
+            "<span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
+        )
 
     if session.status in {
         Session.STATUS_UPLOADED,
@@ -368,6 +374,7 @@ def api_error_sessions(request):
                 "speed": escape(session.last_error or ""),
                 "status": escape(session.status),
                 "reason": escape(session.last_error or ""),
+                "buttons": _dashboard_session_buttons(session),
             })
             continue
 
@@ -388,6 +395,7 @@ def api_error_sessions(request):
                     "wordlist": "",
                     "status": "Disconnected from node",
                     "reason": "",
+                    "buttons": "",
                 })
             elif session_info['response'] != 'error' and not session_info["status"] in ["Not started", "Running", "Paused", "Done"]:
                 if session_info["crack_type"] == "dictionary":
@@ -415,6 +423,7 @@ def api_error_sessions(request):
                     "wordlist": "",
                     "status": "Inexistant session on node",
                     "reason": "",
+                    "buttons": "",
                 })
 
         except ConnectionRefusedError:

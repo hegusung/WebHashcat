@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from Hashcat.models import Hashfile, Session
 from Nodes.models import Node
-from API.views import api_hashfile_sessions, api_running_sessions
+from API.views import api_error_sessions, api_hashfile_sessions, api_running_sessions
 
 
 class CrackingJobStatusApiTests(TestCase):
@@ -138,3 +138,43 @@ class CrackingJobStatusApiTests(TestCase):
         payload = json.loads(response.content)
 
         self.assertEqual(payload["data"][0]["status"].split(" ", 1)[0], "Failed")
+    def test_failed_dashboard_exposes_retry_now_for_retryable_error(self):
+        user = User.objects.create_user(username="owner", password="password")
+        hashfile = Hashfile.objects.create(
+            owner=user,
+            name="hashes",
+            hashfile="hashes.list",
+            hash_type=0,
+            line_count=1,
+            username_included=False,
+        )
+        node = Node.objects.create(
+            name="offline-node",
+            hostname="127.0.0.1",
+            port=443,
+            username="node",
+            password="password",
+        )
+        Session.objects.create(
+            name="FAILEDRETRY",
+            hashfile=hashfile,
+            node=node,
+            owner=user,
+            crack_type="dictionary",
+            wordlist="words",
+            status=Session.STATUS_FAILED,
+            last_error="Node rejected the session",
+            retry_allowed=True,
+        )
+
+        request = RequestFactory().get(
+            "/api/error_sessions",
+            {"draw": "1"},
+        )
+        request.user = user
+
+        response = api_error_sessions(request)
+        payload = json.loads(response.content)
+
+        self.assertIn('"retry"', payload["data"][0]["buttons"])
+        self.assertIn("Retry now", payload["data"][0]["buttons"])

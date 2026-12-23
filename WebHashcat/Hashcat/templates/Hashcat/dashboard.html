@@ -105,6 +105,7 @@
                      <td><b>Wordlist</b></td>
                      <td><b>Status</b></td>
                      <td><b>Reason</b></td>
+                     <td><b>Actions</b></td>
                   </tr>
                   </thead>
                </table>
@@ -337,6 +338,7 @@
                   { "data": "wordlist", "width": "12%", "targets": 4},
                   { "data": "status", "width": "10%", "targets": 5},
                   { "data": "reason", "targets": 6},
+                  { "data": "buttons", "width": "8%", "targets": 7},
                ],
                "ajax": {
                   "url": "{% url 'API:api_error_sessions' %}",
