@@ -206,29 +206,49 @@ class Hashcat(object):
             start = time.perf_counter()
 
             if connection.vendor == "sqlite":
-                with transaction.atomic():
-                    for line in open(cracked_file.name, encoding="utf-8"):
-                        line = line.strip()
-                        password = line.split(":")[-1]
-                        password_hash = ":".join(line.split(":")[0:-1])
-                        password_hash_hash = sha1(password_hash.encode()).hexdigest()
-                        pass_len, pass_charset, _, pass_mask, _ = analyze_password(password)
+                batch = []
 
-                        Hash.objects.filter(
-                            hash_hash=password_hash_hash,
-                            hash_type=hashfile.hash_type,
-                        ).update(
-                            password=password,
-                            password_len=pass_len,
-                            password_charset=pass_charset,
-                            password_mask=pass_mask,
+                def update_batch():
+                    if not batch:
+                        return
+
+                    with transaction.atomic():
+                        for values in batch:
+                            Hash.objects.filter(
+                                hash_hash=values[0],
+                                hash_type=hashfile.hash_type,
+                            ).update(
+                                password=values[1],
+                                password_len=values[2],
+                                password_charset=values[3],
+                                password_mask=values[4],
+                            )
+                    batch.clear()
+
+                for line in open(cracked_file.name, encoding="utf-8"):
+                    line = line.strip()
+                    password = line.split(":")[-1]
+                    password_hash = ":".join(line.split(":")[0:-1])
+                    password_hash_hash = sha1(password_hash.encode()).hexdigest()
+                    pass_len, pass_charset, _, pass_mask, _ = analyze_password(password)
+                    batch.append(
+                        (
+                            password_hash_hash,
+                            password,
+                            pass_len,
+                            pass_charset,
+                            pass_mask,
                         )
+                    )
+                    if len(batch) >= 500:
+                        update_batch()
 
-                    hashfile.cracked_count = Hash.objects.filter(
-                        hashfile_id=hashfile.id,
-                        password__isnull=False,
-                    ).count()
-                    hashfile.save()
+                update_batch()
+                hashfile.cracked_count = Hash.objects.filter(
+                    hashfile_id=hashfile.id,
+                    password__isnull=False,
+                ).count()
+                hashfile.save()
                 os.remove(cracked_file.name)
                 return
 
