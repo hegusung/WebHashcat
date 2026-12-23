@@ -44,14 +44,16 @@ class HashcatRestoreTests(TestCase):
             session.session_thread()
 
         command = popen.call_args.args[0]
-        self.assertIn("--restore", command)
+        self.assertEqual(
+            command,
+            ["/usr/bin/hashcat", "--session", "RESTOREJOB", "--restore"],
+        )
         self.assertNotIn("--restore-position", command)
-        self.assertIn("-m", command)
-        self.assertIn("0", command)
-        self.assertIn("/hashes/input.list", command)
-        self.assertIn("/wordlists/words.wordlist", command)
-        self.assertIn("-r", command)
-        self.assertIn("/rules/best.rule", command)
+        self.assertNotIn("-m", command)
+        self.assertNotIn("/hashes/input.list", command)
+        self.assertNotIn("/wordlists/words.wordlist", command)
+        self.assertNotIn("-r", command)
+        self.assertNotIn("/rules/best.rule", command)
         self.assertEqual(
             popen.call_args.kwargs["cwd"],
             os.path.dirname(Hashcat.binary),

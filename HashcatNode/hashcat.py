@@ -547,44 +547,42 @@ class Session(Model):
 
         restore = self.session_status == "Aborted"
 
-        # Command lines used to crack the passwords. Restore uses the
-        # original attack arguments plus Hashcat's saved checkpoint.
-        if self.crack_type == "dictionary":
-            cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '0', '-m', str(self.hash_mode_id), self.hash_file]
-            if self.wordlist_file == 'Custom':
-                cmd_line += [self.custom_file]
-            else:
-                cmd_line += [self.wordlist_file]
-
-            if self.rule_file != None:
-                cmd_line += ['-r', self.rule_file]
-
-        elif self.crack_type == "mask":
-            cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '3', '-m', str(self.hash_mode_id), self.hash_file]
-
-            if self.mask_file == 'Custom':
-                cmd_line += [self.custom_file]
-            else:
-                cmd_line += [self.mask_file]
-        else:
-            raise Exception("Unsupported cracking type: %s" % self.crack_type)
-
-        if self.username_included:
-            cmd_line += ["--username"]
-        if self.device_type:
-            cmd_line += ["-D", str(self.device_type)]
-        cmd_line += ["--workload-profile", str(Hashcat.workload_profile)]
-        cmd_line += ["--potfile-path", self.pot_file]
-
         if restore:
-            cmd_line += ["--restore"]
+            cmd_line = [Hashcat.binary, '--session', self.name, '--restore']
+        else:
+            if self.crack_type == "dictionary":
+                cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '0', '-m', str(self.hash_mode_id), self.hash_file]
+                if self.wordlist_file == 'Custom':
+                    cmd_line += [self.custom_file]
+                else:
+                    cmd_line += [self.wordlist_file]
 
-        if Hashcat.brain['enabled'] == 'true' and self.brain_mode != 0:
-            cmd_line += ['-z']
-            cmd_line += ['--brain-client-features', str(self.brain_mode)]
-            cmd_line += ['--brain-host', Hashcat.brain['host']]
-            cmd_line += ['--brain-port', Hashcat.brain['port']]
-            cmd_line += ['--brain-password', Hashcat.brain['password']]
+                if self.rule_file != None:
+                    cmd_line += ['-r', self.rule_file]
+
+            elif self.crack_type == "mask":
+                cmd_line = [Hashcat.binary, '--session', self.name, '--status', '-a', '3', '-m', str(self.hash_mode_id), self.hash_file]
+
+                if self.mask_file == 'Custom':
+                    cmd_line += [self.custom_file]
+                else:
+                    cmd_line += [self.mask_file]
+            else:
+                raise Exception("Unsupported cracking type: %s" % self.crack_type)
+
+            if self.username_included:
+                cmd_line += ["--username"]
+            if self.device_type:
+                cmd_line += ["-D", str(self.device_type)]
+            cmd_line += ["--workload-profile", str(Hashcat.workload_profile)]
+            cmd_line += ["--potfile-path", self.pot_file]
+
+            if Hashcat.brain['enabled'] == 'true' and self.brain_mode != 0:
+                cmd_line += ['-z']
+                cmd_line += ['--brain-client-features', str(self.brain_mode)]
+                cmd_line += ['--brain-host', Hashcat.brain['host']]
+                cmd_line += ['--brain-port', Hashcat.brain['port']]
+                cmd_line += ['--brain-password', Hashcat.brain['password']]
 
         print("Session:%s, startup command:%s" % (self.name, " ".join(cmd_line)))
         logging.debug("Session:%s, startup command:%s" % (self.name, " ".join(cmd_line)))
