@@ -2,10 +2,11 @@ import json
 
 from django.contrib.auth.models import User
 from django.test import RequestFactory, TestCase
+from unittest.mock import patch
 
 from Hashcat.models import Hashfile, Session
 from Nodes.models import Node
-from API.views import api_hashfile_sessions
+from API.views import api_hashfile_sessions, api_running_sessions
 
 
 class CrackingJobStatusApiTests(TestCase):
@@ -48,3 +49,54 @@ class CrackingJobStatusApiTests(TestCase):
         self.assertEqual(payload["data"][0]["status"].split(" ", 1)[0], "Queued")
         self.assertIn('"start"', payload["data"][0]["buttons"])
         self.assertIn('"cancel"', payload["data"][0]["buttons"])
+    @patch("API.views.HashcatAPI")
+    def test_running_job_shows_node_unavailable_when_node_cannot_be_reached(self, hashcat_api):
+        user = User.objects.create_user(username="owner", password="password")
+        hashfile = Hashfile.objects.create(
+            owner=user,
+            name="hashes",
+            hashfile="hashes.list",
+            hash_type=0,
+            line_count=1,
+            username_included=False,
+        )
+        node = Node.objects.create(
+            name="offline-node",
+            hostname="127.0.0.1",
+            port=443,
+            username="node",
+            password="password",
+        )
+        Session.objects.create(
+            name="RUNNINGJOB",
+            hashfile=hashfile,
+            node=node,
+            owner=user,
+            crack_type="dictionary",
+            wordlist="words",
+            status=Session.STATUS_RUNNING,
+        )
+        hashcat_api.return_value.get_session_info.return_value = None
+
+        request = RequestFactory().get(
+            "/api/hashfile_sessions",
+            {"draw": "1", "hashfile_id": str(hashfile.id)},
+        )
+        request.user = user
+
+        response = api_hashfile_sessions(request)
+        payload = json.loads(response.content)
+
+        self.assertEqual(payload["data"][0]["status"], "Node unavailable")
+
+        dashboard_request = RequestFactory().get(
+            "/api/running_sessions",
+            {"draw": "1"},
+        )
+        dashboard_request.user = user
+        dashboard_response = api_running_sessions(dashboard_request)
+        dashboard_payload = json.loads(dashboard_response.content)
+        self.assertEqual(
+            dashboard_payload["data"][0]["remaining"],
+            "Node unavailable",
+        )

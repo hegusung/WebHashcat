@@ -299,7 +299,7 @@ def api_running_sessions(request):
                     "type": "",
                     "rule_mask": "",
                     "wordlist": "",
-                    "remaining": "",
+                    "remaining": "Node unavailable",
                     "progress": "",
                     "speed": "",
                     "buttons": _dashboard_session_buttons(session),
@@ -438,6 +438,7 @@ def api_hashfiles(request):
     }
 
     session_status = {}
+    unavailable_nodes = set()
 
     node_object_list = Node.objects.all()
     for node in node_object_list:
@@ -447,12 +448,14 @@ def api_hashfiles(request):
             if hashcat_info != None:
                 for session in hashcat_info["sessions"]:
                     session_status[session["name"]] = session["status"]
+            else:
+                unavailable_nodes.add(node.id)
         except requests.exceptions.ConnectionError:
-            pass
+            unavailable_nodes.add(node.id)
         except ConnectionRefusedError:
-            pass
+            unavailable_nodes.add(node.id)
         except requests.exceptions.ConnectTimeout:
-            pass
+            unavailable_nodes.add(node.id)
 
 
     if request.user.is_staff:
@@ -476,6 +479,8 @@ def api_hashfiles(request):
             running_session_count = 0
             total_session_count =  Session.objects.filter(hashfile_id=hashfile.id).count()
             for session in Session.objects.filter(hashfile_id=hashfile.id):
+                if session.node_id in unavailable_nodes:
+                    continue
                 if session_status.get(session.name, session.status) == Session.STATUS_RUNNING:
                     running_session_count += 1
 
@@ -589,7 +594,7 @@ def api_hashfile_sessions(request):
             session_info = hashcat_api.get_session_info(session.name)
             
             if session_info == None:
-                status = session.status
+                status = "Node unavailable"
                 crack_type = escape(session.crack_type or "")
                 rule_mask = escape(session.rule or session.mask or "")
                 wordlist = escape(session.wordlist or "")
@@ -665,7 +670,7 @@ def api_hashfile_sessions(request):
                 "type": "",
                 "rule_mask": "",
                 "wordlist": "",
-                "status": escape(session.status),
+                "status": "Node unavailable",
                 "remaining": "",
                 "progress": "",
                 "speed": "",
