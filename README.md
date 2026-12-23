@@ -79,14 +79,12 @@ sudo apt-get install -y nvidia-docker2
 sudo pkill -SIGHUP dockerd
 ```
 
-Then, run the following docker command:
+Then, run the following Docker command from `HashcatNode/`:
 ```
-docker-compose up -d --build
+docker compose up -d --build
 ```
 
-The default credentials are: test:test
-
-Change them by editing the docker-compose.yml config file
+The default credentials are: `test:test`. Change `HASHCATNODE_USERNAME` and `HASHCATNODE_HASH` in `docker-compose.yml` before building if needed. Do not commit generated certificates, the node database, hash files, potfiles, or runtime logs.
 
 #### Manual install
 
@@ -144,12 +142,14 @@ Edit the systemd/hashcatnode.service file to match your setup, then copy it to /
 docker-compose >= 2.29 is required, you can install it using the following guide:
 https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-compose-on-ubuntu-20-04
 
-Then, run the following command:
+From `WebHashcat/`, create the local environment file from the template, edit the passwords and host settings, then build and start the stack:
 ```
-docker-compose up -d --build
+cp variables.env.sample variables.env
+# edit variables.env
+docker compose up -d --build
 ```
 
-WebHashcat should be available on port 8000
+The entrypoint runs migrations and creates the configured Django superuser. WebHashcat should be available on port 8000. `docker-compose.yml` starts both the web service and the combined Celery worker/beat service; the Celery service is required for queued starts, node recovery, and potfile synchronization. Do not commit `variables.env`.
 
 #### Manual install
 
@@ -225,7 +225,9 @@ https://docs.djangoproject.com/en/2.0/howto/deployment/wsgi/modwsgi/
 Supervisor is the deamon which is responsible of heavy background tasks such as pulling latest results from the nodes or importing hashfiles.
 
 * After installing supervisor, copy the configuration files from the Webhashcat/supervisor folder to the /etc/supervisor/conf.d/ folder.
-* Once done, edit them to match your configuration
+* Once done, edit them to match your configuration.
+* Install and configure both `webhashcat_celery.conf` and `webhashcat_celerybeat.conf`.
+* The Celery worker processes background jobs; Celery beat runs the one-minute reconciliation and potfile schedules. Both processes are required for queued starts, automatic node recovery, and result synchronization.
 
 ##### Dependencies
 
