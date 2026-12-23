@@ -224,3 +224,17 @@ class CrackingJobStatusApiTests(TestCase):
         self.assertIn("waiting for node", row["status"])
         self.assertNotIn("title='Start session'", row["buttons"])
         self.assertIn("title='Cancel session'", row["buttons"])
+
+        dashboard_request = RequestFactory().get(
+            "/api/running_sessions",
+            {"draw": "1"},
+        )
+        dashboard_request.user = user
+
+        dashboard_response = api_running_sessions(dashboard_request)
+        dashboard_payload = json.loads(dashboard_response.content)
+
+        self.assertEqual(
+            dashboard_payload["data"][0]["remaining"],
+            "Start requested (waiting for node)",
+        )

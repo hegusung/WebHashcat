@@ -287,7 +287,11 @@ def api_running_sessions(request):
                 "type": escape(session.crack_type or ""),
                 "rule_mask": escape(session.rule or session.mask or ""),
                 "wordlist": escape(session.wordlist or ""),
-                "remaining": escape(session.status),
+                "remaining": (
+                    "Start requested (waiting for node)"
+                    if session.status == Session.STATUS_UPLOADED and session.start_requested
+                    else escape(session.status)
+                ),
                 "progress": "",
                 "speed": "",
                 "buttons": _dashboard_session_buttons(session),
