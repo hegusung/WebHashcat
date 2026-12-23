@@ -49,7 +49,7 @@ from Utils.session_coordinator import user_session_action
 
 def _dashboard_session_buttons(session):
     buttons = []
-    if session.status == Session.STATUS_UPLOADED:
+    if session.status == Session.STATUS_UPLOADED and not session.start_requested:
         buttons.append(
             "<button title='Start session' type='button' class='btn btn-success btn-xs' "
             "onClick='session_action(\"%s\", \"start\")'>"
@@ -305,7 +305,11 @@ def api_running_sessions(request):
                     "type": "",
                     "rule_mask": "",
                     "wordlist": "",
-                    "remaining": "Node unavailable",
+                    "remaining": (
+                        "Start requested (waiting for node)"
+                        if session.status == Session.STATUS_UPLOADED and session.start_requested
+                        else "Node unavailable"
+                    ),
                     "progress": "",
                     "speed": "",
                     "buttons": _dashboard_session_buttons(session),
@@ -604,7 +608,11 @@ def api_hashfile_sessions(request):
             session_info = hashcat_api.get_session_info(session.name)
             
             if session_info == None:
-                status = "Node unavailable"
+                status = (
+                    "Start requested (waiting for node)"
+                    if session.status == Session.STATUS_UPLOADED and session.start_requested
+                    else "Node unavailable"
+                )
                 crack_type = escape(session.crack_type or "")
                 rule_mask = escape(session.rule or session.mask or "")
                 wordlist = escape(session.wordlist or "")
@@ -612,7 +620,9 @@ def api_hashfile_sessions(request):
                 progress = ""
                 speed = ""
                 buttons =  "<button title='Cancel session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"cancel\")'><span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
-                if session.status in {Session.STATUS_UPLOADED, Session.STATUS_INTERRUPTED}:
+                if session.status == Session.STATUS_INTERRUPTED or (
+                    session.status == Session.STATUS_UPLOADED and not session.start_requested
+                ):
                     buttons = "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>%s" % (escape(session.name), buttons)
             elif session_info["response"] != "error":
                 if session_info["status"] == "Not started":

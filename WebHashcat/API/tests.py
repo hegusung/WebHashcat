@@ -178,3 +178,49 @@ class CrackingJobStatusApiTests(TestCase):
 
         self.assertIn('"retry"', payload["data"][0]["buttons"])
         self.assertIn("Retry now", payload["data"][0]["buttons"])
+    @patch("API.views.HashcatAPI")
+    def test_start_requested_offline_job_shows_waiting_for_node(self, hashcat_api):
+        user = User.objects.create_user(username="owner", password="password")
+        hashfile = Hashfile.objects.create(
+            owner=user,
+            name="hashes",
+            hashfile="hashes.list",
+            hash_type=0,
+            line_count=1,
+            username_included=False,
+        )
+        node = Node.objects.create(
+            name="offline-node",
+            hostname="127.0.0.1",
+            port=443,
+            username="node",
+            password="password",
+        )
+        Session.objects.create(
+            name="WAITINGJOB",
+            hashfile=hashfile,
+            node=node,
+            owner=user,
+            crack_type="dictionary",
+            wordlist="words",
+            status=Session.STATUS_UPLOADED,
+            start_requested=True,
+            uploaded_once=True,
+            last_error="Node unavailable",
+        )
+        hashcat_api.return_value.get_session_info.return_value = None
+
+        request = RequestFactory().get(
+            "/api/hashfile_sessions",
+            {"draw": "1", "hashfile_id": str(hashfile.id)},
+        )
+        request.user = user
+
+        response = api_hashfile_sessions(request)
+        payload = json.loads(response.content)
+        row = payload["data"][0]
+
+        self.assertIn("Start requested", row["status"])
+        self.assertIn("waiting for node", row["status"])
+        self.assertNotIn("title='Start session'", row["buttons"])
+        self.assertIn("title='Cancel session'", row["buttons"])
