@@ -61,6 +61,9 @@ class HashcatRestoreTests(TestCase):
         running = Mock(name="running")
         running.name = "RUNNING"
         running.session_status = "Running"
+        running.hash_file = "hashes/running.list"
+        running.wordlist_file = "wordlists/words.wordlist"
+        running.rule_file = "rules/best.rule"
         paused = Mock(name="paused")
         paused.name = "PAUSED"
         paused.session_status = "Paused"
@@ -72,6 +75,13 @@ class HashcatRestoreTests(TestCase):
 
         self.assertEqual(running.session_status, "Aborted")
         self.assertEqual(paused.session_status, "Paused")
+        node_dir = os.path.dirname(os.path.abspath(__file__))
+        self.assertEqual(running.hash_file, os.path.join(node_dir, "hashes/running.list"))
+        self.assertEqual(
+            running.wordlist_file,
+            os.path.join(node_dir, "wordlists/words.wordlist"),
+        )
+        self.assertEqual(running.rule_file, os.path.join(node_dir, "rules/best.rule"))
         running.save.assert_called_once()
         paused.save.assert_not_called()
         self.assertIn("RUNNING", Hashcat.sessions)

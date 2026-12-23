@@ -346,10 +346,37 @@ class Hashcat(object):
                 "ALTER TABLE session ADD COLUMN configuration_hash VARCHAR(64) NOT NULL DEFAULT ''"
             )
 
+        node_dir = os.path.dirname(os.path.abspath(__file__))
+        relative_path_fields = (
+            "hash_file",
+            "pot_file",
+            "wordlist_file",
+            "custom_file",
+            "rule_file",
+            "mask_file",
+            "output_file",
+        )
+
         for session in Session.select():
+            paths_changed = False
+            for field in relative_path_fields:
+                path = getattr(session, field, None)
+                if (
+                    not isinstance(path, str)
+                    or not path
+                    or path in {"Custom", "None"}
+                    or os.path.isabs(path)
+                ):
+                    continue
+                setattr(session, field, os.path.join(node_dir, path))
+                paths_changed = True
+
             if session.session_status == "Running":
                 session.session_status = "Aborted"
                 session.reason = ""
+                paths_changed = True
+
+            if paths_changed:
                 session.save()
             self.sessions[str(session.name)] = session
             session.setup()
