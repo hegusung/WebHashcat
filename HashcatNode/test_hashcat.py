@@ -1,5 +1,6 @@
 from unittest import TestCase
 from unittest.mock import Mock, patch
+import os
 
 from hashcat import Hashcat, Session
 
@@ -51,6 +52,11 @@ class HashcatRestoreTests(TestCase):
         self.assertIn("/wordlists/words.wordlist", command)
         self.assertIn("-r", command)
         self.assertIn("/rules/best.rule", command)
+        self.assertEqual(
+            popen.call_args.kwargs["cwd"],
+            os.path.dirname(os.path.abspath(__file__)),
+        )
+
     def test_reload_preserves_intentional_paused_node_session(self):
         running = Mock(name="running")
         running.name = "RUNNING"
