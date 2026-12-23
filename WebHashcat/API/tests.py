@@ -238,3 +238,117 @@ class CrackingJobStatusApiTests(TestCase):
             dashboard_payload["data"][0]["remaining"],
             "Start requested (waiting for node)",
         )
+    @patch("API.views.HashcatAPI")
+    def test_queued_start_request_shows_waiting_for_node(self, hashcat_api):
+        user = User.objects.create_user(username="owner", password="password")
+        hashfile = Hashfile.objects.create(
+            owner=user,
+            name="hashes",
+            hashfile="hashes.list",
+            hash_type=0,
+            line_count=1,
+            username_included=False,
+        )
+        node = Node.objects.create(
+            name="offline-node",
+            hostname="127.0.0.1",
+            port=443,
+            username="node",
+            password="password",
+        )
+        Session.objects.create(
+            name="QUEUEDWAITING",
+            hashfile=hashfile,
+            node=node,
+            owner=user,
+            crack_type="dictionary",
+            wordlist="words",
+            status=Session.STATUS_QUEUED,
+            start_requested=True,
+            availability_failures=1,
+            last_error="Node unavailable",
+        )
+        hashcat_api.return_value.get_session_info.return_value = None
+
+        request = RequestFactory().get(
+            "/api/hashfile_sessions",
+            {"draw": "1", "hashfile_id": str(hashfile.id)},
+        )
+        request.user = user
+
+        response = api_hashfile_sessions(request)
+        payload = json.loads(response.content)
+        row = payload["data"][0]
+
+        self.assertIn("Start requested", row["status"])
+        self.assertNotIn("title='Start session'", row["buttons"])
+        self.assertIn("Retry now", row["buttons"])
+        self.assertIn("Cancel session", row["buttons"])
+
+        dashboard_request = RequestFactory().get(
+            "/api/running_sessions",
+            {"draw": "1"},
+        )
+        dashboard_request.user = user
+        dashboard_response = api_running_sessions(dashboard_request)
+        dashboard_payload = json.loads(dashboard_response.content)
+
+        self.assertEqual(
+            dashboard_payload["data"][0]["remaining"],
+            "Start requested (waiting for node)",
+        )
+
+    @patch("API.views.HashcatAPI")
+    def test_pending_uploaded_job_stays_pending_when_node_reports_not_started(self, hashcat_api):
+        user = User.objects.create_user(username="owner", password="password")
+        hashfile = Hashfile.objects.create(
+            owner=user,
+            name="hashes",
+            hashfile="hashes.list",
+            hash_type=0,
+            line_count=1,
+            username_included=False,
+        )
+        node = Node.objects.create(
+            name="online-node",
+            hostname="127.0.0.1",
+            port=443,
+            username="node",
+            password="password",
+        )
+        Session.objects.create(
+            name="UPLOADEDWAITING",
+            hashfile=hashfile,
+            node=node,
+            owner=user,
+            crack_type="dictionary",
+            wordlist="words",
+            status=Session.STATUS_UPLOADED,
+            start_requested=True,
+            uploaded_once=True,
+        )
+        hashcat_api.return_value.get_session_info.return_value = {
+            "response": "ok",
+            "status": "Not started",
+            "crack_type": "dictionary",
+            "rule": "rule",
+            "wordlist": "words",
+            "time_estimated": "",
+            "progress": 0,
+            "speed": "",
+            "reason": "",
+        }
+
+        request = RequestFactory().get(
+            "/api/hashfile_sessions",
+            {"draw": "1", "hashfile_id": str(hashfile.id)},
+        )
+        request.user = user
+
+        response = api_hashfile_sessions(request)
+        payload = json.loads(response.content)
+        row = payload["data"][0]
+
+        self.assertIn("Start requested", row["status"])
+        self.assertNotIn("title='Start session'", row["buttons"])
+        self.assertIn("Cancel session", row["buttons"])

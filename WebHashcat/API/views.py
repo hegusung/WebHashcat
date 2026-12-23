@@ -65,9 +65,28 @@ def _dashboard_session_buttons(session):
         buttons.append(
             "<button title='Pause session' type='button' class='btn btn-warning btn-xs' "
             "onClick='session_action(\"%s\", \"pause\")'>"
-            "<span class='glyphicon glyphicon-pause'></span></button>" % escape(session.name)
+            " <span class='glyphicon glyphicon-pause'></span></button>" % escape(session.name)
+        )
+    elif session.status == Session.STATUS_QUEUED and session.start_requested and session.availability_failures:
+        buttons.append(
+            "<button title='Retry now' type='button' class='btn btn-warning btn-xs' "
+            "onClick='session_action(\"%s\", \"retry\")'>"
+            "<span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
         )
     elif session.status == Session.STATUS_INTERRUPTED:
+        buttons.append(
+            "<button title='Retry session' type='button' class='btn btn-warning btn-xs' "
+            "onClick='session_action(\"%s\", \"retry\")'>"
+            "<span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
+        )
+
+    if session.status in {
+        Session.STATUS_QUEUED,
+        Session.STATUS_UPLOADED,
+        Session.STATUS_PAUSED,
+        Session.STATUS_RUNNING,
+        Session.STATUS_INTERRUPTED,
+    }:
         buttons.append(
             "<button title='Retry session' type='button' class='btn btn-warning btn-xs' "
             "onClick='session_action(\"%s\", \"retry\")'>"
@@ -269,7 +288,9 @@ def api_running_sessions(request):
             Session.STATUS_CANCELLED,
             Session.STATUS_EXPIRED,
             Session.STATUS_DONE,
-        }:
+        } and not (
+            session.status == Session.STATUS_QUEUED and session.start_requested
+        ):
             continue
 
         node = session.node
@@ -277,6 +298,7 @@ def api_running_sessions(request):
             continue
 
         if session.status in {
+            Session.STATUS_QUEUED,
             Session.STATUS_UPLOADED,
             Session.STATUS_PAUSED,
             Session.STATUS_INTERRUPTED,
@@ -289,7 +311,10 @@ def api_running_sessions(request):
                 "wordlist": escape(session.wordlist or ""),
                 "remaining": (
                     "Start requested (waiting for node)"
-                    if session.status == Session.STATUS_UPLOADED and session.start_requested
+                    if session.status in {
+                        Session.STATUS_QUEUED,
+                        Session.STATUS_UPLOADED,
+                    } and session.start_requested
                     else escape(session.status)
                 ),
                 "progress": "",
@@ -579,7 +604,11 @@ def api_hashfile_sessions(request):
         }:
             buttons = ""
             if session.status in {Session.STATUS_QUEUED, Session.STATUS_INTERRUPTED}:
-                buttons += "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>" % escape(session.name)
+                if not (
+                    session.status == Session.STATUS_QUEUED
+                    and session.start_requested
+                ):
+                    buttons += "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>" % escape(session.name)
                 if session.status == Session.STATUS_INTERRUPTED or (
                     session.status == Session.STATUS_QUEUED and session.availability_failures
                 ):
@@ -588,7 +617,11 @@ def api_hashfile_sessions(request):
             elif session.status == Session.STATUS_FAILED and session.retry_allowed:
                 buttons = "<button title='Retry session' type='button' class='btn btn-warning btn-xs' onClick='session_action(\"%s\", \"retry\")'><span class='glyphicon glyphicon-repeat'></span></button>" % escape(session.name)
 
-            status = escape(session.status)
+            status = (
+                "Start requested (waiting for node)"
+                if session.status == Session.STATUS_QUEUED and session.start_requested
+                else escape(session.status)
+            )
             if session.status == Session.STATUS_INTERRUPTED or session.checkpoint_warning:
                 status += " <a href='#' data-toggle='tooltip' data-placement='right' title='Recovery resumes from the last checkpoint; work since that checkpoint may repeat'><span class='glyphicon glyphicon-info-sign' aria-hidden='true'></span></a>"
             elif session.last_error:
@@ -630,8 +663,11 @@ def api_hashfile_sessions(request):
                     buttons = "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"start\")'><span class='glyphicon glyphicon-play'></span></button>%s" % (escape(session.name), buttons)
             elif session_info["response"] != "error":
                 if session_info["status"] == "Not started":
-                    buttons =  "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-play'></span></button>" % (escape(session.name), "start")
-                    buttons +=  "<button title='Remove session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-remove'></span></button>" % (escape(session.name), "remove")
+                    if session.start_requested:
+                        buttons = "<button title='Cancel session' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"cancel\")'><span class='glyphicon glyphicon-remove'></span></button>" % escape(session.name)
+                    else:
+                        buttons =  "<button title='Start session' type='button' class='btn btn-success btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-play'></span></button>" % (escape(session.name), "start")
+                        buttons +=  "<button title='Remove session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-remove'></span></button>" % (escape(session.name), "remove")
                 elif session_info["status"] == "Running":
                     buttons =  "<button title='Pause session' type='button' class='btn btn-warning btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-pause'></span></button>" % (escape(session.name), "pause")
                     buttons +=  "<button title='Stop session' style='margin-left: 5px' type='button' class='btn btn-danger btn-xs' onClick='session_action(\"%s\", \"%s\")'><span class='glyphicon glyphicon-stop'></span></button>" % (escape(session.name), "quit")
@@ -653,7 +689,12 @@ def api_hashfile_sessions(request):
                     rule_mask = session_info["mask"]
                     wordlist = ""
 
-                status = "Uploaded" if session_info["status"] == "Not started" else session_info["status"]
+                status = (
+                    "Start requested (waiting for node)"
+                    if session_info["status"] == "Not started" and session.start_requested
+                    else "Uploaded" if session_info["status"] == "Not started"
+                    else session_info["status"]
+                )
                 if session.checkpoint_warning:
                     status += " <a href='#' data-toggle='tooltip' data-placement='right' title='Recovery resumes from the last checkpoint; work since that checkpoint may repeat'><span class='glyphicon glyphicon-info-sign' aria-hidden='true'></span></a>"
                 elif status == "Error":
