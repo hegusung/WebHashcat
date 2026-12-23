@@ -353,7 +353,14 @@ class Server:
             if data["action"] == "remove":
                 Hashcat.remove_session(str(data["session"]))
 
-            res = {"response": "ok"}
+            res = {
+                "response": "ok",
+                "checkpoint_warning": getattr(
+                    Hashcat.sessions[str(data["session"])],
+                    "checkpoint_warning",
+                    False,
+                ),
+            }
 
             return json.dumps(res)
         except KeyError:

@@ -835,6 +835,7 @@ class Session(Model):
 
         if not hasattr(self, "session_process"):
             self.session_status = "Aborted"
+            self.checkpoint_warning = True
             self.start()
             return
 

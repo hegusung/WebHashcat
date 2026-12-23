@@ -608,6 +608,8 @@ def _reconcile_session_locked(session):
     session.retry_allowed = False
     session.uploaded_once = True
     remote_status = response.get("status")
+    if remote_status == "Running":
+        session.start_requested = True
 
     if remote_status == "Not started":
         session.status = Session.STATUS_UPLOADED
@@ -672,6 +674,7 @@ def _reconcile_session_locked(session):
             "last_error",
             "retry_allowed",
             "uploaded_once",
+            "start_requested",
         ]
     )
     return session
@@ -1025,6 +1028,8 @@ def _user_session_action_unlocked(session, action):
     session.status = (
         Session.STATUS_PAUSED if action == "pause" else Session.STATUS_RUNNING
     )
+    if response.get("checkpoint_warning"):
+        session.checkpoint_warning = True
     session.last_error = ""
     session.availability_failures = 0
     session.save(
@@ -1032,6 +1037,7 @@ def _user_session_action_unlocked(session, action):
             "status",
             "last_error",
             "availability_failures",
+            "checkpoint_warning",
         ]
     )
     return session
