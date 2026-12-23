@@ -584,11 +584,11 @@ class Session(Model):
             self.win_stdin = win32console.GetStdHandle(win32console.STD_INPUT_HANDLE)
 
         # cwd needs to be added for Windows version of hashcat
-        node_dir = os.path.dirname(os.path.abspath(__file__))
+        hashcat_dir = os.path.dirname(Hashcat.binary)
         if os.name == 'nt':
-            self.session_process = subprocess.Popen(cmd_line, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=node_dir)
+            self.session_process = subprocess.Popen(cmd_line, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=hashcat_dir)
         else:
-            self.session_process = subprocess.Popen(cmd_line, stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.PIPE, cwd=node_dir)
+            self.session_process = subprocess.Popen(cmd_line, stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.PIPE, cwd=hashcat_dir)
 
         self.update_session()
 
@@ -767,8 +767,8 @@ class Session(Model):
         else:
             cmd_line += ["--outfile-format", "3"]
         cmd_line += ["--potfile-path", self.pot_file]
-        node_dir = os.path.dirname(os.path.abspath(__file__))
-        p = subprocess.Popen(cmd_line, cwd=node_dir)
+        hashcat_dir = os.path.dirname(Hashcat.binary)
+        p = subprocess.Popen(cmd_line, cwd=hashcat_dir)
         p.wait()
 
         return open(self.result_file).read()

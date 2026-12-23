@@ -54,7 +54,7 @@ class HashcatRestoreTests(TestCase):
         self.assertIn("/rules/best.rule", command)
         self.assertEqual(
             popen.call_args.kwargs["cwd"],
-            os.path.dirname(os.path.abspath(__file__)),
+            os.path.dirname(Hashcat.binary),
         )
 
     def test_reload_preserves_intentional_paused_node_session(self):

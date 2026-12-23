@@ -33,12 +33,15 @@ def main(run_server=True):
         if username_hash == None:
             raise Exception('HASHCATNODE_HASH environment variable not defined')
 
+    def resolve_node_path(path):
+        return path if os.path.isabs(path) else os.path.join(current_dir, path)
+
     binary = config["Hashcat"]["binary"]
-    hashes_dir = config["Hashcat"]["hashes_dir"]
-    custom_dir = config["Hashcat"]["custom_dir"]
-    rules_dir = config["Hashcat"]["rule_dir"]
-    mask_dir = config["Hashcat"]["mask_dir"]
-    wordlist_dir = config["Hashcat"]["wordlist_dir"]
+    hashes_dir = resolve_node_path(config["Hashcat"]["hashes_dir"])
+    custom_dir = resolve_node_path(config["Hashcat"]["custom_dir"])
+    rules_dir = resolve_node_path(config["Hashcat"]["rule_dir"])
+    mask_dir = resolve_node_path(config["Hashcat"]["mask_dir"])
+    wordlist_dir = resolve_node_path(config["Hashcat"]["wordlist_dir"])
     workload_profile = config["Hashcat"]["workload_profile"]
 
     # Logging
